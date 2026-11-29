@@ -40,7 +40,7 @@ import settings
 import theme
 import toast as toast_mod
 
-_BTN = 40  # сторона кнопки панели, px (мок: .tb)
+_BTN = 40  # сторона кнопки панели, px
 _GHOST_DELTA = 6  # ghost меньше обычной: 34 px
 _ICON = 20  # иконка обычной кнопки; ghost — на 3 px меньше
 _PRESS_SCALE = 0.93  # «утопление» кнопки при нажатии
@@ -83,7 +83,7 @@ class IconButton(QAbstractButton):
         if ghost:
             self.setFixedSize(_BTN - _GHOST_DELTA, _BTN - _GHOST_DELTA)
         elif brand:
-            self.setFixedSize(30, _BTN)  # монограмма чуть уже обычной (мок)
+            self.setFixedSize(30, _BTN)  # монограмма чуть уже обычной
         else:
             self.setFixedSize(_BTN, _BTN)
         self.setToolTip(tooltip)
@@ -146,7 +146,8 @@ class IconButton(QAbstractButton):
             painter.drawRoundedRect(self.rect().adjusted(0, 0, -1, -1), 10, 10)
 
         # содержимое: иконка scale .93 вокруг центра; обходим painter.scale,
-        # иначе бейдж тоже масштабируется и обрезается границами кнопки.
+        # иначе бейдж тоже масштабируется и обрезается границами кнопки
+        # .
         if self._brand:
             painter.setOpacity(1.0 if hovered else 0.45)
         elif self._ghost and not hovered:
@@ -303,7 +304,8 @@ class ToolbarPanel(QFrame):
 
 class PinPanel(QFrame):
     """Панель пин-окна: ТА ЖЕ панель, что у захвата, одним рядом и того же
-    размера. Одновременно — часть шапки окна: таскание за фон."""
+    размера (спецификация 17.10: «сделай как
+    нижнее по размеру»). Одновременно — часть шапки окна: таскание за фон."""
 
     triggered = Signal(str)
 
@@ -456,6 +458,44 @@ class ColorPopup(QFrame):
     def set_color(self, hex_color):
         for c, sw in self._swatches.items():
             sw.setChecked(c == hex_color)
+
+
+class ObjectColorButton(QAbstractButton):
+    """Плавающая кнопка цвета у выбранного объекта.
+
+    Маленький квадрат текущего цвета объекта — как точка на кнопке «Цвет»
+    панели (IconButton.set_fill_color). Ставится холстом снаружи рамки
+    объекта; клик открывает тот же попап цвета, привязанный к кнопке.
+    """
+
+    SIZE = 18  # сторона кнопки в координатах виджета, px (не масштабируется зумом)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._color = QColor(theme.ANN_RED)
+        self.setFixedSize(self.SIZE, self.SIZE)
+        self.setToolTip("Цвет объекта")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # не отбирает клавиши холста
+
+    def set_color(self, hex_color):
+        """Цвет объекта (после смены цвета в попапе — новый)."""
+        self._color = QColor(hex_color)
+        self.update()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        # тёмная обводка + светлый кант: квадрат читается и на светлом кадре,
+        # и на фирменном тёмном фоне пин-окна
+        rect = self.rect().adjusted(0, 0, -1, -1)
+        painter.setPen(QPen(QColor(theme.NAVY), 1))
+        painter.setBrush(self._color)
+        painter.drawRoundedRect(rect, 4, 4)
+        painter.setPen(QPen(_rgba(theme.BG, 140), 1))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawRoundedRect(rect.adjusted(2, 2, -2, -2), 2, 2)
+        painter.end()
 
 
 class _Toggle(QAbstractButton):
@@ -680,7 +720,7 @@ class SettingsPopup(QFrame):
         row.addWidget(self._suppress)
         layout.addLayout(row)
 
-        # фича v0.2: самопрописывание в автозагрузку Windows
+        # самопрописывание в автозагрузку Windows (v0.2)
         row = QHBoxLayout()
         row.setContentsMargins(10, 0, 10, 6)
         hint = QLabel("Запускать вместе с Windows", self)

@@ -3,7 +3,7 @@
 Кнопка «Пин» на панели захвата закрывает оверлей и открывает это окно:
 - поверх всех окон (WindowStaysOnTopHint), своя рамка по всему периметру —
   она живёт в отдельном слое ВЫШЕ полос прокрутки, иначе полосы её
-  перекрывают, и все 4 угла скруглены, без системной рамки;
+  перекрывают их, и все 4 угла скруглены, без системной рамки;
 - содержимое — ПОЛНЫЙ кадр экрана с аннотациями; рамка выделения нарисована
   поверх как пометка (решение 15.10: LogaShot не «режет» по рамке), её можно
   двигать и тянуть за ручки, как в оверлее;
@@ -18,9 +18,9 @@
   правый-нижний угол свободен от полос и тянется всегда,
   минимальная ширина = полная однострочная панель, минимальная
   высота ~200; Aero Snap не делаем;
-- сверху — шапка окна с кнопками свернуть/развернуть/закрыть (как
-  у обычных окон Windows) и ВСЯ панель одним рядом полного размера
-  (PinPanel = панель захвата);
+- сверху — шапка окна с кнопками свернуть/развернуть/закрыть
+  (как у обычных окон Windows) и ВСЯ панель одним рядом
+  полного размера (PinPanel = панель захвата);
   таскание — за шапку и фон панели; крестик снимает окно;
 - «Пин» — переключатель: возвращает в оверлей с тем же кадром, рамкой,
   аннотациями и историей (решение 13.10);
@@ -321,8 +321,8 @@ class PinWindow(AnnotationCanvas):
             Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.WindowStaysOnTopHint
             # БЕЗ Qt.Tool: окно видно на панели задач — клик по значку
-            # сворачивает/восстанавливает («свернул → поработал →
-            # вернулся к скрину»)
+            # сворачивает/восстанавливает
+            # («свернул → поработал → вернулся к скрину»)
         )
         # фокус у рабочего приложения при появлении не отнимаем;
         # по клику окно активируется обычно — клавиши работают
@@ -334,13 +334,20 @@ class PinWindow(AnnotationCanvas):
         self.setAttribute(Qt.WidgetAttribute.WA_AlwaysShowToolTips)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         # скруглённые углы окна: фон рисуем сами (rounded), за пределами —
-        # прозрачно (скругление на всех 4 внешних углах)
+        # прозрачно (решение 24.10: «скругление на 4 внешних углах»)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
 
         self._titlebar = TitleBar(self)
         self._panel = PinPanel(self)
         self._panel.triggered.connect(self._on_panel_action)
         self._wire_popups()
+        # геометрия вьюпорта — до первых update(): по ним считается позиция
+        # плавающей кнопки цвета, которая синхронизируется на update()
+        self._header_h = 0  # высота шапки (титул + панель + поля), в open()
+        self._zoom = 1.0
+        self._offset = (0.0, 0.0)  # левый верх вьюпорта в масштаб. px кадра
+        self._maximized = False  # развёрнуто на весь экран (кнопка ▢ шапки)
+        self._normal_geom = None  # геометрия до разворачивания
 
         # полосы прокрутки вьюпорта: видны только когда кадр
         # больше окна по оси, кадр под ними не рисуется (вьюпорт ужимается)
@@ -358,11 +365,6 @@ class PinWindow(AnnotationCanvas):
         self._panel.button("resize").set_badge(f"{self._scale_percent}%")
         self._panel.button("color").set_fill_color(self._ann_color)
 
-        self._header_h = 0  # высота шапки (титул + панель + поля), в open()
-        self._maximized = False  # развёрнуто на весь экран (кнопка ▢ шапки)
-        self._normal_geom = None  # геометрия до разворачивания
-        self._zoom = 1.0
-        self._offset = (0.0, 0.0)  # левый верх вьюпорта в масштаб. px кадра
         self._win_drag = None  # (режим, ручка, стартовый rect, стартовый глобал)
         self._drag_handle = -1  # ручка рамки выделения при _DRAG_FRAME_RESIZE
 
@@ -389,7 +391,7 @@ class PinWindow(AnnotationCanvas):
                  int(sg.height() * viewport.MAX_FILL) - self._header_h)
         vw, vh, self._zoom, self._offset = viewport.initial_view(
             self._selection, (fw, fh), avail)
-        # минимум окна: вся панель должна помещаться, не обрезать
+        # минимум окна: вся панель должна помещаться (не обрезать)
         min_w = max(_MIN_W, self._panel.width() + _HEADER_MARGIN * 2)
         min_h = max(_MIN_H, self._header_h + 40)
         self.setMinimumSize(min_w, min_h)
@@ -435,7 +437,7 @@ class PinWindow(AnnotationCanvas):
         view_w = min(bars.view_w, self.width() - _GRIP)
         self._vbar.setGeometry(bars.view_w, self._header_h, _BAR, view_h)
         # левый конец нижней полосы тоже не доходит до угла на _GRIP: иначе
-        # прямоугольная полоса закрашивает скруглённый нижний левый угол,
+        # прямоугольная полоса закрашивает скруглённый нижний левый угол
         # а маска по контуру резала её ступеньками — угол выглядел
         # «погрызенным». Стык не виден: дорожка того же цвета, что фон окна
         self._hbar.setGeometry(_GRIP, self._header_h + bars.view_h,
@@ -492,7 +494,7 @@ class PinWindow(AnnotationCanvas):
         self._titlebar.raise_()
         self._panel.raise_()
 
-    # --- свернуть / развернуть / закрыть (шапка окна) ---
+    # --- свернуть / развернуть / закрыть (шапка) ---
 
     def is_maximized(self):
         return self._maximized
@@ -520,6 +522,7 @@ class PinWindow(AnnotationCanvas):
             self._offset, self._view_size(), self._content_size())
         self._place_header()
         self._update_scrollbars()
+        self._sync_color_chip()  # кнопка цвета переезжает вместе с вьюпортом
         super().resizeEvent(event)
 
     def moveEvent(self, event):
@@ -549,6 +552,11 @@ class PinWindow(AnnotationCanvas):
 
     def _tol(self, tol):
         return tol / self._zoom
+
+    def _chip_bounds(self):
+        """Кнопка цвета — во вьюпорте окна: ниже шапки, выше полос прокрутки."""
+        vw, vh = self._view_size()
+        return 0, self._header_h, vw, vh
 
     def _view_font_size(self, size):
         return max(8, round(size * self._zoom))
@@ -776,8 +784,8 @@ class PinWindow(AnnotationCanvas):
         painter.restore()
 
         if self._selection is not None:
-            # ручки рамки — видимые, как в оверлее (иначе
-            # без отрисовки нащупывался только уголок); рисуются в координатах
+            # ручки рамки — видимые, как в оверлее
+            # (без отрисовки нащупывался только уголок); рисуются в координатах
             # окна, чтобы не сжиматься зумом
             painter.setPen(QPen(QColor(theme.NAVY), 1))
             painter.setBrush(QColor(theme.BG))
@@ -793,7 +801,7 @@ class PinWindow(AnnotationCanvas):
         painter.end()
 
     def _paint_size_badge(self, painter):
-        """Плашка размеров у рамки (те же правила, что в оверлее): шапка окна
+        """Плашка размеров у рамки (правила оверлея): шапка окна
         всегда «панель сверху» — плашка рисуется у нижней грани рамки;
         не влезает — над рамкой; кламп в пределы окна."""
         x, y, w, h = self._selection

@@ -11,7 +11,7 @@
 ; Бесшумная установка: setup.exe /VERYSILENT /NORESTART
 
 #define AppName      "LogaShot"
-#define AppVersion   "0.4.0"
+#define AppVersion   "0.4.1"
 #define AppPublisher "Мастерская Logachoff"
 #define AppURL       "https://logachoff.ru"
 #define AppExe       "LogaShot.exe"
@@ -32,7 +32,7 @@ MinVersion=10.0.17763
 DisableProgramGroupPage=yes
 PrivilegesRequiredOverridesAllowed=commandline
 OutputDir=..\dist
-OutputBaseFilename=LogaShot_0.4.0_setup
+OutputBaseFilename=LogaShot_0.4.1_setup
 SetupIconFile=..\assets\LogaShot.ico
 Compression=lzma2
 SolidCompression=yes
@@ -49,7 +49,7 @@ Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-; Excludes — ключ: dist\LogaShot\portable создан для portable-сборки,
+; Excludes: dist\LogaShot\portable создан для portable-сборки,
 ; в установленную копию он попадать не должен (иначе QSettings пишет
 ; settings.ini в {app} и на Program Files без прав молча теряет настройки).
 Source: "..\dist\LogaShot\*"; DestDir: "{app}"; Excludes: "portable,settings.ini"; Flags: ignoreversion recursesubdirs createallsubdirs

@@ -6,10 +6,10 @@ Esc — отмена по уровням. Геометрия рамки — в g
 
 Аннотации, инструменты, undo/redo, попапы и золотой путь (Enter/Ctrl+C/
 Ctrl+S/Ctrl+O/Ctrl+M) — в базовом классе canvas.AnnotationCanvas, общем
-с пин-окном (редактируемость не замораживается в пине). Здесь —
+с пин-окном: редактируемость не замораживается и в пине. Здесь —
 специфика оверлея: затемнение, рамка выделения с ручками, панель у
 выделения, режим «по Ctrl», fade-жизненный цикл, разовая подсказка
-у кнопки «Пин» (заметность пина).
+у кнопки «Пин» (заметность пина, решение 24.10).
 
 Кнопка «Пин» — переключатель: оверлей прячется, состояние
 (кадр, рамка, аннотации, история) уходит в пин-окно; возврат — через
@@ -127,7 +127,7 @@ class CaptureOverlay(AnnotationCanvas):
         # тултипы Qt показывает только активному окну. Оверлей — topmost
         # tool-окно: фокус ему отдаётся через SetForegroundWindow, но после
         # любого диалога и на части систем активации нет — подсказки кнопок
-        # молча пропадали — «то есть, то нет». ВАЖНО: атрибут ставится
+        # молча пропадали («то есть, то нет»). ВАЖНО: атрибут ставится
         # на ОКНО, а не на кнопку с тултипом (док. Qt, свойство toolTip).
         self.setAttribute(Qt.WidgetAttribute.WA_AlwaysShowToolTips)
         self.setCursor(Qt.CursorShape.CrossCursor)
@@ -336,6 +336,13 @@ class CaptureOverlay(AnnotationCanvas):
         ox, oy = self._snapshot_origin.x(), self._snapshot_origin.y()
         return (pos_frame[0] - gx + ox, pos_frame[1] - gy + oy)
 
+    def _chip_bounds(self):
+        """Кнопка цвета живёт в видимой части кадра: оверлей обрезан до монитора."""
+        sx, sy, sw, sh = self._screen
+        x0, y0 = self._to_view((sx, sy))
+        x1, y1 = self._to_view((sx + sw, sy + sh))
+        return x0, y0, x1 - x0, y1 - y0
+
     def _idle_cursor(self):
         return Qt.CursorShape.CrossCursor
 
@@ -497,7 +504,7 @@ class CaptureOverlay(AnnotationCanvas):
         settings.mark_pin_hint_shown()
         btn = self._panel.button("pin")
         self._pin_bubble.adjustSize()
-        x = self._panel.x() + btn.x() - 150  # сдвиг влево от кнопки (мок)
+        x = self._panel.x() + btn.x() - 150  # сдвиг влево от кнопки
         x = min(max(6, x), max(6, self.width() - self._pin_bubble.width() - 6))
         y = self._panel.y() - self._pin_bubble.height() - 8
         if y < 6:  # панель у верхнего края — пузырь под ней

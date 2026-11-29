@@ -47,6 +47,13 @@ def _overlay(frame=FRAME, selection=SELECTION):
 def pin_window(app):
     win = pin_mod.PinWindow(_overlay())
     win.open()
+    # окно показано и геометрия применена до проб: fade-анимация появления
+    # не должна оставлять окно в промежуточном состоянии (тайминг цикла
+    # событий в полном прогоне зависит от загрузки машины)
+    win._fade.stop()
+    win.setWindowOpacity(1.0)
+    win.raise_()
+    QApplication.processEvents()
     yield win
     win.close()
 
@@ -128,14 +135,32 @@ def test_border_reads_above_scrollbars(pin_window):
         assert line.red() > bar.red() + 20, f"под рамкой не полоса, x={x}"
 
 
+def _probe_alone(win):
+    """Оставить пин-окно единственным видимым окном процесса.
+
+    QApplication.widgetAt отдаёт виджет САМОГО ВЕРХНЕГО окна в точке. Чужое
+    always-on-top/tooltip-окно, оставшееся от другого GUI-теста (полный
+    прогон идёт на общем рабочем столе процесса), перехватывало пробу и
+    тест падал через раз. Смысл проверки не меняется: у
+    оконной системы по-прежнему спрашиваем, какой виджет получает мышь
+    в точке пин-окна.
+    """
+    for widget in QApplication.topLevelWidgets():
+        if widget is not win and widget.isVisible():
+            widget.hide()
+    win.raise_()
+    QApplication.processEvents()
+
+
 def test_border_layer_does_not_steal_mouse(pin_window):
     """Слой окантовки прозрачен для мыши: ползунки и ресайз за угол живы."""
     win = pin_window
+    _probe_alone(win)
 
     def widget_at(x, y):
         return QApplication.widgetAt(win.mapToGlobal(QPoint(x, y)))
 
-    # под слоем рамки — те же виджеты, что и без него
+    # под слоем рамки — те же виджеты, что и раньше
     assert widget_at(win.width() - 3, win.height() // 2) is win._vbar
     assert widget_at(win.width() // 2, win.height() - 3) is win._hbar
     assert widget_at(win.width() - 3, win.height() - 3) is win  # угол — ресайз окна
