@@ -11,7 +11,7 @@
 отдельных диалогов нет.
 """
 
-from PySide6.QtCore import QRectF, Qt, QUrl
+from PySide6.QtCore import QCoreApplication, QRectF, Qt, QUrl
 from PySide6.QtGui import (
     QColor,
     QCursor,
@@ -34,16 +34,39 @@ import theme
 import updates
 import version
 
-SITE_URL = "https://logachoff.ru/"  # сайт автора
+SITE_URL = "https://logachoff.ru/"
 AUTHOR = "Сергей Логачев"
 TITLE = "LogaShot"
 
-CHECK_TEXT = "Проверить обновления"
-BUSY_TEXT = "Проверяю…"
-NEWER_TEXT = "Доступна версия"
-ACTUAL_TEXT = "У вас актуальная версия"
-FAIL_TEXT = "Не удалось проверить — нет связи или GitHub недоступен"
-DOWNLOAD_TEXT = "Скачать"
+# Подписи карточки — функции, а не константы: строки переводятся в момент
+# показа (модульный литерал вычислился бы до установки переводчика, v0.5).
+def check_text():
+    return QCoreApplication.translate("about", "Проверить обновления")
+
+
+def busy_text():
+    return QCoreApplication.translate("about", "Проверяю…")
+
+
+def newer_text():
+    """«Доступна версия» — найденная версия дописывается жирным в карточке."""
+    return QCoreApplication.translate("about", "Доступна версия")
+
+
+def actual_text(version):
+    """«У вас актуальная версия · на GitHub: vX.Y.Z»."""
+    return QCoreApplication.translate(
+        "about", "У вас актуальная версия · на GitHub: v{version}").format(
+            version=version)
+
+
+def fail_text():
+    return QCoreApplication.translate(
+        "about", "Не удалось проверить — нет связи или GitHub недоступен")
+
+
+def download_text():
+    return QCoreApplication.translate("about", "Скачать")
 
 _FLAT_BUTTON = (
     "QPushButton {{ border: none; background: transparent; color: {color};"
@@ -69,7 +92,7 @@ class AboutDialog(QWidget):
         # тултип крестика: Qt показывает подсказки только активному окну, а
         # диалог открывается поверх оверлея и активацию забирает сам
         self.setAttribute(Qt.WidgetAttribute.WA_AlwaysShowToolTips)
-        self.setWindowTitle("О программе")
+        self.setWindowTitle(QCoreApplication.translate("about", "О программе"))
         self.setFixedWidth(self._WIDTH)
 
         layout = QVBoxLayout(self)
@@ -86,7 +109,7 @@ class AboutDialog(QWidget):
                                self.devicePixelRatioF())))
         self.close_button.setFixedSize(24, 24)
         self.close_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.close_button.setToolTip("Закрыть")
+        self.close_button.setToolTip(QCoreApplication.translate("about", "Закрыть"))
         self.close_button.setStyleSheet(
             "QPushButton { border: none; background: transparent;"
             " border-radius: 6px; }"
@@ -108,14 +131,16 @@ class AboutDialog(QWidget):
             f" padding-top: 10px;")
         layout.addWidget(name)
 
-        release = QLabel(f"версия {version.VERSION}", self)
+        release = QLabel(QCoreApplication.translate(
+            "about", "версия {version}").format(version=version.VERSION), self)
         release.setAlignment(Qt.AlignmentFlag.AlignCenter)
         release.setStyleSheet(
             f"color: {theme.GRAY}; font-size: 12px; padding-top: 3px;")
         self.release_label = release
         layout.addWidget(release)
 
-        author = QLabel(f"Автор: {AUTHOR}", self)
+        author = QLabel(QCoreApplication.translate(
+            "about", "Автор: {author}").format(author=AUTHOR), self)
         author.setAlignment(Qt.AlignmentFlag.AlignCenter)
         author.setStyleSheet(
             f"color: {theme.MUTED}; font-size: 12px; padding-top: 14px;")
@@ -133,7 +158,7 @@ class AboutDialog(QWidget):
         self.link.linkActivated.connect(self._open_site)
         layout.addWidget(self.link)
 
-        self.check_button = QPushButton(CHECK_TEXT, self)
+        self.check_button = QPushButton(check_text(), self)
         self.check_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.check_button.setStyleSheet(_FLAT_BUTTON.format(
             color=theme.ACCENT, size=13, muted=theme.MUTED))
@@ -152,7 +177,7 @@ class AboutDialog(QWidget):
         self.result_label.setStyleSheet(
             f"color: {theme.GRAY}; font-size: 12px; padding-top: 4px;")
         column.addWidget(self.result_label)
-        self.download_button = QPushButton(DOWNLOAD_TEXT, self.result_row)
+        self.download_button = QPushButton(download_text(), self.result_row)
         self.download_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.download_button.setStyleSheet(_FLAT_BUTTON.format(
             color=theme.ACCENT, size=12, muted=theme.MUTED))
@@ -177,21 +202,21 @@ class AboutDialog(QWidget):
         self.result_label.clear()
         self.result_row.hide()
         self.check_button.setEnabled(False)
-        self.check_button.setText(BUSY_TEXT)
+        self.check_button.setText(busy_text())
         self.checker.start()
 
     def _show_result(self, state, found):
         """Ответ проверки: три состояния, всё в карточке, без диалогов."""
         self.check_button.setEnabled(True)
-        self.check_button.setText(CHECK_TEXT)
+        self.check_button.setText(check_text())
         if state == updates.NEWER:
-            self.result_label.setText(f"{NEWER_TEXT} <b>{found}</b>")
+            self.result_label.setText(f"{newer_text()} <b>{found}</b>")
             self.result_label.setStyleSheet(
                 f"color: {theme.BG}; font-size: 12px; padding-top: 4px;")
             self.download_button.show()
         else:
             self.result_label.setText(
-                ACTUAL_TEXT if state == updates.ACTUAL else FAIL_TEXT)
+                actual_text(found) if state == updates.ACTUAL else fail_text())
             self.result_label.setStyleSheet(
                 f"color: {theme.GRAY}; font-size: 12px; padding-top: 4px;")
             self.download_button.hide()

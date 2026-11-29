@@ -24,7 +24,7 @@ from copy import deepcopy
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, QRect, Qt
 from PySide6.QtGui import (
     QColor,
     QFont,
@@ -851,7 +851,8 @@ class AnnotationCanvas(QWidget):
         else:
             size, color, text = ann.TEXT_SIZE, self._ann_color, ""
         editor = QLineEdit(self)
-        editor.setPlaceholderText("Текст аннотации")
+        editor.setPlaceholderText(
+            QCoreApplication.translate("canvas", "Текст аннотации"))
         font = QFont(self.font())
         font.setPixelSize(self._view_font_size(size))
         editor.setFont(font)
@@ -1061,7 +1062,8 @@ class AnnotationCanvas(QWidget):
 
     def _on_ocr_failed(self, reason):
         """Движок недоступен: понятный тост, приложение продолжает работу."""
-        self._show_toast(f"OCR недоступен: {reason}")
+        self._show_toast(QCoreApplication.translate(
+            "canvas", "OCR недоступен: {reason}").format(reason=reason))
 
     def _on_scale_chosen(self, value):
         self._scale_percent = value
@@ -1088,7 +1090,9 @@ class AnnotationCanvas(QWidget):
 
     def _on_watermark_toggled(self, enabled):
         settings.set_watermark_enabled(enabled)
-        self._show_toast("Водяной знак включён" if enabled else "Водяной знак выключен")
+        text = QCoreApplication.translate(
+            "canvas", "Водяной знак включён" if enabled else "Водяной знак выключен")
+        self._show_toast(text)
         self.update()
 
     def _on_hotkey_chosen(self, combo):
@@ -1098,9 +1102,9 @@ class AnnotationCanvas(QWidget):
         settings.set_capture_hotkey(combo)
         hotkey.get_listener().reload()
         label = hotkey.combo_label(combo)
-        self._show_toast(
-            f"Горячая клавиша: {label}. Если не срабатывает — проверь "
-            "конфликт с другими программами")
+        self._show_toast(QCoreApplication.translate(
+            "canvas", "Горячая клавиша: {label}. Если не срабатывает — проверь "
+                      "конфликт с другими программами").format(label=label))
 
     def _on_quiet_hotkey_chosen(self, combo):
         """Новое сочетание тихого захвата: сохраняем и пересоздаём хуки
@@ -1113,11 +1117,14 @@ class AnnotationCanvas(QWidget):
         settings.set_suppress_prtscr(enabled)
         hotkey.get_listener().reload()
         if enabled:
-            self._show_toast("PrtScr перехвачен — стандартный снимок Windows "
-                             "открываться не будет")
+            text = QCoreApplication.translate(
+                "canvas", "PrtScr перехвачен — стандартный снимок "
+                          "Windows открываться не будет")
         else:
-            self._show_toast("PrtScr у Windows — стандартный снимок остаётся "
-                             "за системой")
+            text = QCoreApplication.translate(
+                "canvas", "PrtScr у Windows — стандартный снимок "
+                          "остаётся за системой")
+        self._show_toast(text)
 
     # --- золотой путь: кадр, файл, буфер, папка, почта ---
 
@@ -1179,10 +1186,12 @@ class AnnotationCanvas(QWidget):
         QGuiApplication.clipboard().setPixmap(pm)
         try:
             self._save_file(self._scaled_for_file(pm))
-            text = "Сохранено в Рисунки · Скопировано"
+            text = QCoreApplication.translate(
+                "canvas", "Сохранено в Рисунки · Скопировано")
         except OSError:
             # ошибка = факт + выход (гайд тона); кадр уже в буфере, не теряется
-            text = "Файл не сохранился, но кадр в буфере"
+            text = QCoreApplication.translate(
+                "canvas", "Файл не сохранился, но кадр в буфере")
         self._show_toast(text)
         self._finish()
 
@@ -1196,7 +1205,8 @@ class AnnotationCanvas(QWidget):
             return
         self._close_popups()  # действие с клавиатуры тоже скрывает меню
         QGuiApplication.clipboard().setPixmap(self._render_final())
-        self._show_toast("Скопировано в буфер")
+        self._show_toast(
+            QCoreApplication.translate("canvas", "Скопировано в буфер"))
         self._finish()
 
     def _save_as(self):
@@ -1212,19 +1222,24 @@ class AnnotationCanvas(QWidget):
         counter = storage.next_counter((p.name for p in folder.iterdir()), now)
         default = folder / storage.file_name(now, counter)
         path, _ = QFileDialog.getSaveFileName(
-            self, "Сохранить скриншот", str(default), "PNG (*.png)"
+            self, QCoreApplication.translate("canvas", "Сохранить скриншот"),
+            str(default), "PNG (*.png)"
         )
         if not path:
             return  # отменили — остаёмся в режиме захвата
         saved = Path(path)
         if not self._scaled_for_file(self._render_final()).save(path, "PNG"):
-            self._show_toast("Файл не сохранился — проверьте доступ к папке")
+            self._show_toast(QCoreApplication.translate(
+                "canvas", "Файл не сохранился — проверьте доступ к папке"))
             return
         try:
             storage.open_shots_folder(saved.parent)
-            self._show_toast("Скриншот сохранён — открываю папку")
+            self._show_toast(QCoreApplication.translate(
+                "canvas", "Скриншот сохранён — открываю папку"))
         except OSError:
-            self._show_toast(f"Сохранён в {saved.parent}, но папку не открыл")
+            self._show_toast(QCoreApplication.translate(
+                "canvas", "Сохранён в {folder}, но папку не открыл"
+            ).format(folder=saved.parent))
         self._finish()
 
     def _open_folder(self):
@@ -1235,9 +1250,12 @@ class AnnotationCanvas(QWidget):
             storage.open_shots_folder(folder)
         except OSError as exc:
             # ошибка = факт + выход; захват не трогаем — он ещё нужен
-            self._show_toast(f"Не удалось открыть папку — {exc}")
+            self._show_toast(QCoreApplication.translate(
+                "canvas", "Не удалось открыть папку — {reason}"
+            ).format(reason=exc))
             return
-        self._show_toast("Открываю папку со скриншотами")
+        self._show_toast(QCoreApplication.translate(
+            "canvas", "Открываю папку со скриншотами"))
         # перекрывающее окно закрывается: иначе папка окажется под ним
         self._exit_before_folder()
 
@@ -1260,16 +1278,19 @@ class AnnotationCanvas(QWidget):
             if not pm.save(str(path), "PNG"):
                 raise OSError(f"QPixmap.save вернул False: {path}")
         except OSError:
-            self._show_toast("Файл не сохранился — проверьте доступ к диску")
+            self._show_toast(QCoreApplication.translate(
+                "canvas", "Файл не сохранился — проверьте доступ к диску"))
             return
         try:
             mailer.send_mail(path)
         except mailer.MailUnavailableError:
             # выход из ситуации — кадр в буфере (гайд тона, строка про Outlook)
             QGuiApplication.clipboard().setPixmap(self._render_final())
-            self._show_toast("Не нашли почтовый клиент — кадр уже в буфере")
+            self._show_toast(QCoreApplication.translate(
+                "canvas", "Не нашли почтовый клиент — кадр уже в буфере"))
             return
-        self._show_toast("Письмо открыто в почте")
+        self._show_toast(QCoreApplication.translate(
+            "canvas", "Письмо открыто в почте"))
         self._finish()
 
     def _show_toast(self, text, action_text=None, on_action=None):

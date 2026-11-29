@@ -5,7 +5,7 @@
 пина: заметность пина, решение 24.10, dimmed-заглушек нет — OCR с 0.3.0
 обычный инструмент), один ряд
 в пин-окне полного размера. Легко сломать
-правкой _PANEL_SPEC, дорого заметить глазами.
+правкой panel_spec(), дорого заметить глазами.
 """
 
 import sys
@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 import pytest
 
 import panel
-from panel import _BTN, _GHOST_DELTA, _PANEL_SPEC, _SPEC_BY_NAME
+from panel import _BTN, _GHOST_DELTA
 
 # порядок кнопок по спецификации v0.2 (None — разделители групп)
 EXPECTED_ORDER = [
@@ -42,28 +42,28 @@ def qapp():
 
 
 def _flags(name):
-    return panel._SPEC_BY_NAME[name][1]
+    return panel.spec_by_name()[name][1]
 
 
 def test_order_matches_spec():
-    names = [item if item is None else item[0] for item in _PANEL_SPEC]
+    names = [item if item is None else item[0] for item in panel.panel_spec()]
     assert names == EXPECTED_ORDER
 
 
 def test_panel_has_20_buttons():
-    count = sum(1 for item in _PANEL_SPEC if item is not None)
+    count = sum(1 for item in panel.panel_spec() if item is not None)
     assert count == 20
 
 
 def test_weights_accent_only_copy():
-    for item in _PANEL_SPEC:
+    for item in panel.panel_spec():
         if item is None:
             continue
         assert ("accent" in item[2]) == (item[0] == "copy"), item[0]
 
 
 def test_weights_ghost_set():
-    ghosts = {item[0] for item in _PANEL_SPEC if item and item[2].get("ghost")}
+    ghosts = {item[0] for item in panel.panel_spec() if item and item[2].get("ghost")}
     assert ghosts == GHOST_BUTTONS
     # «Пин» — обычного веса, как инструменты
     assert not _flags("pin").get("ghost")
@@ -75,12 +75,12 @@ def test_weights_ghost_set():
 
 def test_no_dimmed_buttons():
     """Dimmed-заглушек нет: OCR (5) с 0.3.0 — обычный инструмент."""
-    dimmed = {item[0] for item in _PANEL_SPEC if item and item[2].get("dimmed")}
+    dimmed = {item[0] for item in panel.panel_spec() if item and item[2].get("dimmed")}
     assert dimmed == set()
 
 
 def test_badge_only_resize():
-    badged = {item[0] for item in _PANEL_SPEC if item and item[2].get("badge")}
+    badged = {item[0] for item in panel.panel_spec() if item and item[2].get("badge")}
     assert badged == {"resize"}
 
 
@@ -121,19 +121,19 @@ def test_pin_panel_single_row_same_size(qapp):
 
 def test_panel_actual_width(qapp):
     """Фактическая ширина новой 20-кнопочной панели — для мин. ширины
-    пин-окна."""
+    пин-окна (сообщается в отчёте сессии 8)."""
     tb = panel.ToolbarPanel(None)
     tb.adjustSize()
     assert tb.width() > 700  # заметно шире старой 16-кнопочной
 
 
 def test_pin_button_toggled_in_pin_panel(qapp):
-    # в пин-окне «Пин» — переключатель обратно: свой тултип и нажатый вид;
-    # на панели захвата — обычная кнопка
+    # в пин-окне «Пин» — переключатель обратно: свой тултип и нажатый вид
+    # на панели пин-окна; на панели захвата — обычная кнопка
     pp = panel.PinPanel(None)
     pin_btn = pp.button("pin")
     assert pin_btn.toolTip() == "Снять с пина — вернуться к захвату"
     assert pin_btn._active
     tb = panel.ToolbarPanel(None)
-    assert tb.button("pin").toolTip() == _SPEC_BY_NAME["pin"][0]
+    assert tb.button("pin").toolTip() == panel.spec_by_name()["pin"][0]
     assert not tb.button("pin")._active

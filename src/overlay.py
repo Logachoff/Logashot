@@ -19,6 +19,7 @@ restore_from с тем же состоянием.
 import ctypes
 
 from PySide6.QtCore import (
+    QCoreApplication,
     QEasingCurve,
     QPropertyAnimation,
     QRect,
@@ -65,11 +66,18 @@ class _PinBubble(QLabel):
     один раз за жизнь приложения (флаг в QSettings)."""
 
     _TEXT = ("Пин — оставить скрин <b>поверх окон</b>: переписывай "
-             "из 1С в Excel, не переключаясь")
+             "из 1С в Excel, не переключаясь")  # эталон строки (см. _text)
+
+    @staticmethod
+    def _text():
+        """Текст подсказки: переводим в момент показа, не на импорте."""
+        return QCoreApplication.translate(
+            "overlay", "Пин — оставить скрин <b>поверх окон</b>: переписывай "
+                       "из 1С в Excel, не переключаясь")
     _AUTO_HIDE_MS = 8000
 
     def __init__(self, parent):
-        super().__init__(self._TEXT, parent)
+        super().__init__(self._text(), parent)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.setWordWrap(True)
         self.setMaximumWidth(220)

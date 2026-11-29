@@ -1,4 +1,4 @@
-"""OCR локально (версия 0.3.0): выделил область → текст в буфере.
+"""OCR локально: выделил область → текст в буфере.
 
 Движок — Windows.Media.Ocr: встроен в Win10/11, работает офлайн, русский
 язык в комплекте ОС (на нём же Text Extractor в PowerToys). Из Python —
@@ -18,7 +18,7 @@ PyWinRT (MIT). Приложение никуда не ходит: кадр не 
 import asyncio
 import threading
 
-from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtCore import QCoreApplication, QObject, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter
 
 LANGUAGE_TAG = "ru"  # предпочитаемый язык: русский текст в комплекте ОС
@@ -61,8 +61,9 @@ def text_of(result):
 def toast_text(text):
     """Тост по результату (гайд тона): успех — с числом символов."""
     if not text:
-        return "Текст не распознан"
-    return f"Текст скопирован · {len(text)} символов"
+        return QCoreApplication.translate("ocr", "Текст не распознан")
+    return QCoreApplication.translate(
+        "ocr", "Текст скопирован · {count} символов").format(count=len(text))
 
 
 def create_engine():
@@ -72,7 +73,9 @@ def create_engine():
     try:
         languages = list(OcrEngine.available_recognizer_languages)
     except OSError as exc:  # WinRT без пакетов распознавания — тоже сюда
-        raise OcrUnavailableError(f"Windows.Media.Ocr недоступен: {exc}") from exc
+        raise OcrUnavailableError(QCoreApplication.translate(
+            "ocr", "Windows.Media.Ocr недоступен: {reason}"
+        ).format(reason=exc)) from exc
     language = pick_language(languages)
     if language is not None:
         engine = OcrEngine.try_create_from_language(language)
@@ -85,7 +88,8 @@ def create_engine():
         engine = OcrEngine.try_create_from_language(language)
         if engine is not None:
             return engine
-    raise OcrUnavailableError("нет языковых пакетов распознавания")
+    raise OcrUnavailableError(QCoreApplication.translate(
+        "ocr", "нет языковых пакетов распознавания"))
 
 
 def fit_to_engine(image):
@@ -102,7 +106,7 @@ def prepare(image):
 
     Windows OCR отбрасывает строки, прижатые к краю кадра: одиночная строка
     с шапкой таблицы (14 px, поля 3–6 px) не распознавалась вовсе — тост
-    «Текст не распознан». Поля 12 px это лечат,
+    «Текст не распознан» — строки, прижатые к краю кадра, терялись. Лечат поля 12 px,
     а увеличение вдвое помогает мелкому шрифту: на том же кадре «и» и
     заглавные читаются верно. Поля белые — движок бинаризует сам, тема
     (светлая/тёмная/цветная плашка) на результат не влияет.

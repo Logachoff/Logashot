@@ -7,12 +7,13 @@ import sys
 import time
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QCoreApplication, Qt
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
 import autostart
 import hotkey as hotkey_mod
+import i18n
 import quiet as quiet_mod
 import settings
 import toast as toast_mod
@@ -74,6 +75,7 @@ def _load_tray_icon() -> QIcon | None:
 def _show_already_running_toast():
     """Второй экземпляр: короткий тост и выход (без глобального хоткея)."""
     app = QApplication(sys.argv)
+    i18n.install()  # язык интерфейса — до любых окон
     icon = _load_tray_icon()
     if icon is None or not QSystemTrayIcon.isSystemTrayAvailable():
         return
@@ -83,7 +85,7 @@ def _show_already_running_toast():
     tray.show()
     tray.showMessage(
         "LogaShot",
-        "LogaShot уже работает — иконка в трее",
+        QCoreApplication.translate("main", "LogaShot уже работает — иконка в трее"),
         QSystemTrayIcon.MessageIcon.Information,
         2600,
     )
@@ -131,7 +133,9 @@ def _launch_toast_text():
     настроек, поэтому после смены сочетания тост покажет новое.
     """
     combo = hotkey_mod.combo_label(settings.capture_hotkey())
-    return f"LogaShot запущен · живёт в трее · {combo} — снять скриншот"
+    return QCoreApplication.translate(
+        "main", "LogaShot запущен · живёт в трее · {combo} — снять скриншот"
+    ).format(combo=combo)
 
 
 def _announce_startup(first_run_window, tray_anchor):
@@ -177,7 +181,7 @@ def _run_quiet_capture(overlay, notify, capture=None):
         paths = (capture or quiet_mod.capture)()
     except OSError as exc:
         print(f"Ошибка: тихий захват не сохранился — {exc}", file=sys.stderr)
-        notify(quiet_mod.FAIL_TEXT)
+        notify(quiet_mod.fail_text())
         return None
     notify(quiet_mod.toast_text(len(paths)))
     return paths
@@ -186,6 +190,7 @@ def _run_quiet_capture(overlay, notify, capture=None):
 def _run_app():
     t0 = time.perf_counter()
     app = QApplication(sys.argv)
+    i18n.install()  # язык интерфейса — до создания любых окон
     app.setQuitOnLastWindowClosed(False)  # живём в трее, окон по умолчанию нет
 
     _sync_autostart()  # до появления трея: ключ Run уже соответствует настройке

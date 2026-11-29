@@ -1,6 +1,6 @@
-"""Сборка релизного onedir-исполняемого файла LogaShot (PyInstaller).
+"""Сборка релизного onedir-исполняемого файла LogaShot v0.1 (PyInstaller).
 
-Запуск из корня репозитория:
+Не входит в продукт. Запуск из корня v0.1:
     python dev/build.py
 Артефакты:
     build/      — рабочие файлы PyInstaller
@@ -24,9 +24,10 @@ ASSETS = ROOT / "assets"
 DIST = ROOT / "dist" / "LogaShot"
 INTERNAL = DIST / "_internal"
 ICON = ASSETS / "LogaShot.ico"
+I18N = ROOT / "i18n"  # .qm переводов: кладём в сборку как данные (v0.5.0)
 VERSION_FILE = ROOT / "dev" / "version_file.txt"
 
-# Модули Qt, которые приложение не использует — исключаем для уменьшения веса.
+# Модули Qt, которые в v0.1 не используются — исключаем для уменьшения веса.
 _QT_EXCLUDES = [
     "PySide6.QtSql",
     "PySide6.QtMultimedia",
@@ -82,7 +83,7 @@ _OTHER_EXCLUDES = [
     "sklearn",
 ]
 
-# PyWinRT (OCR через Windows.Media.Ocr): проекции — Python-модули, но таблицу
+# PyWinRT (OCR: Windows.Media.Ocr): проектции — Python-модули, но таблицу
 # типов `_table.pywinrt` рантайм читает из папки рядом с модулем (__spec__.origin),
 # а модули из PYZ реального пути не имеют. Поэтому хук dev/hooks/hook-winrt.py
 # кладёт winrt в сборку файлами, а таблицы идут данными (_winrt_args).
@@ -125,9 +126,10 @@ _TRIM = [
     "PySide6/Qt6QmlModels.dll",
     "PySide6/Qt6QmlMeta.dll",
     "PySide6/qml",
-    # Сеть нужна проверке обновлений (QtNetwork): Qt6Network.dll и Qt-плагины
-    # tls остаются. OpenSSL Qt ждёт парой *-x64 — её не трогаем; пара без
-    # суффикса нужна только _hashlib.pyd, а он в сборке не работает.
+    # Сеть нужна проверке обновлений (0.4.0, QtNetwork): Qt6Network.dll и
+    # Qt-плагины tls остаются. OpenSSL Qt ждёт парой *-x64 — её не трогаем;
+    # пара без суффикса нужна только _hashlib.pyd, а он в сборке не работает
+    # (как и в 0.3.2, где эти файлы вырезались).
     "libcrypto-3.dll",
     "libssl-3.dll",
     # PDF, VirtualKeyboard, OpenGL-software, ненужные платформы
@@ -201,7 +203,19 @@ def _smoke(exe):
 
 def main():
     if not ICON.exists():
-        print(f"Ошибка: не найдена иконка {ICON}", file=sys.stderr)
+        brand = Path("../../02_Концепт/Бренд/LogaShot_иконка.ico").resolve()
+        if brand.exists():
+            ASSETS.mkdir(parents=True, exist_ok=True)
+            shutil.copy(brand, ICON)
+            print("иконка скопирована из бренд-пакета")
+        else:
+            print(f"Ошибка: не найдена иконка {ICON}", file=sys.stderr)
+            return 1
+
+    qm_files = sorted(I18N.glob("*.qm"))
+    if not qm_files:
+        print(f"Ошибка: нет переводов в {I18N} — запусти dev/i18n_update.py",
+              file=sys.stderr)
         return 1
 
     if not VERSION_FILE.exists():
@@ -221,6 +235,10 @@ def main():
         "--icon", str(ICON),
         "--version-file", str(VERSION_FILE),
         "--add-data", f"{ASSETS};assets",
+        # переводы: только .qm (исходные .ts в сборку не нужны); onedir кладёт
+        # данные в _internal/i18n — оттуда их читает i18n.qm_dir()
+        *[arg for qm in qm_files
+          for arg in ("--add-data", f"{qm};i18n")],
         "--additional-hooks-dir", str(HOOKS),
         *_winrt_args(),
         *excludes,
@@ -245,8 +263,8 @@ def main():
     print("\nсмоук-сборки: запуск exe на 4 с...")
     if os.environ.get("LOGA_SKIP_SMOKE") == "1":
         # Запуск exe на старте синхронизирует ключ автозагрузки в
-        # HKCU\...\Run. Там может стоять рабочий ключ пользователя от
-        # установленной версии — перезаписывать его смоуком нельзя.
+        # HKCU\...\Run. Там может стоять рабочий ключ от установленной версии —
+        # перезаписывать его смоуком нельзя.
         print("  смоук пропущен (LOGA_SKIP_SMOKE=1): exe пишет ключ Run")
         return 0
     if not _smoke(exe):

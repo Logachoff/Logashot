@@ -170,14 +170,14 @@ def test_about_button_disables_and_runs_single_request(app, current, monkeypatch
     try:
         dlg.check_button.click()
         assert dlg.check_button.isEnabled() is False
-        assert dlg.check_button.text() == about.BUSY_TEXT
+        assert dlg.check_button.text() == about.busy_text()
         dlg.check_button.click()  # повторный клик не запускает второй запрос
         assert len(pending) == 1
         assert dlg.result_row.isHidden()
 
         pending[0]({"tag_name": "v9.9.9"}, None)
         assert dlg.check_button.isEnabled() is True
-        assert dlg.check_button.text() == about.CHECK_TEXT
+        assert dlg.check_button.text() == about.check_text()
         assert "9.9.9" in dlg.result_label.text()
         assert dlg.result_row.isHidden() is False
         assert dlg.download_button.isHidden() is False
@@ -199,9 +199,9 @@ def test_about_download_opens_releases_page(app, current, monkeypatch):
 
 
 @pytest.mark.parametrize("payload, expected", [
-    ({"tag_name": "v0.3.2"}, about.ACTUAL_TEXT),
-    ({"tag_name": "v0.1.0"}, about.ACTUAL_TEXT),
-    (None, about.FAIL_TEXT),
+    ({"tag_name": "v0.3.2"}, about.actual_text("0.3.2")),
+    ({"tag_name": "v0.1.0"}, about.actual_text("0.1.0")),
+    (None, about.fail_text()),
 ])
 def test_about_renders_result_states(app, current, monkeypatch, payload,
                                      expected):
@@ -213,6 +213,30 @@ def test_about_renders_result_states(app, current, monkeypatch, payload,
         assert dlg.download_button.isHidden() is True
     finally:
         dlg.close()
+
+
+def test_actual_state_shows_server_version(app, current, monkeypatch):
+    """«Актуальная версия» показывает, какую версию реально отдал сервер:
+    номер виден и в карточке, и в тосте.
+    """
+    _mock_fetch(monkeypatch, lambda done: done({"tag_name": "v0.3.2"}, None))
+    dlg = about.AboutDialog()
+    try:
+        dlg.check_button.click()
+        card = dlg.result_label.text()
+        assert "0.3.2" in card  # версия с сервера видна в карточке
+        assert card == about.actual_text("0.3.2")
+    finally:
+        dlg.close()
+
+    shown = []
+    _toast_spy(monkeypatch, shown)
+    icon = _tray_icon(app)
+    action = next(item for item in icon.contextMenu().actions()
+                  if item.text() == "Проверить обновления")
+    action.trigger()
+    assert shown and "0.3.2" in shown[0][0]  # и в тосте трея
+    assert shown[0][1] is None  # действий у ACTUAL нет
 
 
 # --- тост из трея ------------------------------------------------------------
@@ -233,7 +257,7 @@ def _tray_icon(app):
 
 @pytest.mark.parametrize("payload, expected", [
     ({"tag_name": "v9.9.9"}, ("Доступна версия 9.9.9", "Скачать")),
-    ({"tag_name": "v0.3.2"}, ("У вас актуальная версия", None)),
+    ({"tag_name": "v0.3.2"}, ("У вас актуальная версия (v0.3.2)", None)),
     (None, ("Не удалось проверить — нет связи или GitHub недоступен", None)),
 ])
 def test_tray_check_shows_toast(app, current, monkeypatch, payload, expected):

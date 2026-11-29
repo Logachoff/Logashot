@@ -17,7 +17,13 @@ import threading
 from ctypes import wintypes
 from pathlib import Path
 
-SUBJECT = "Скриншот LogaShot"
+from PySide6.QtCore import QCoreApplication
+
+
+def subject():
+    """Тема письма (перевод — в момент отправки)."""
+    return QCoreApplication.translate("mailer", "Скриншот LogaShot")
+
 _TIMEOUT_COM = 2.0   # c Outlook COM
 _TIMEOUT_MAPI = 5.0  # на открытие диалога Simple MAPI
 
@@ -60,7 +66,7 @@ def send_mail(attachment: Path):
     Каждый путь (COM, MAPI) бросает что угодно: com_error при отсутствии
     Outlook, OSError при отсутствии mapi32, результат вызова... Ловим всё —
     иначе необработанное исключение уходило в слот и кнопка «молчала»
-    (Outlook не установлен, до Simple MAPI дело не доходило).
+    (Outlook не установлен — до Simple MAPI дело не доходило).
     """
     if not attachment.exists():
         raise ValueError(f"вложение не найдено: {attachment}")
@@ -84,7 +90,7 @@ def _send_outlook_com(attachment: Path):
     pythoncom.CoInitialize()  # вызываем из GUI-потока — COM должен знать
     outlook = win32com.client.Dispatch("Outlook.Application")
     mail = outlook.CreateItem(0)  # 0 = olMailItem
-    mail.Subject = SUBJECT
+    mail.Subject = subject()
     mail.Attachments.Add(str(attachment))
     mail.Display()  # модальный черновик; отправка — руками пользователя
 
@@ -134,7 +140,7 @@ def _send_simple_mapi(attachment: Path):
     )
     message = _MapiMessage(
         ulReserved=0,
-        lpszSubject=SUBJECT.encode("mbcs", errors="replace"),
+        lpszSubject=subject().encode("mbcs", errors="replace"),
         lpszNoteText=None,
         lpszMessageType=None,
         lpszDateReceived=None,

@@ -11,7 +11,7 @@
 ; Бесшумная установка: setup.exe /VERYSILENT /NORESTART
 
 #define AppName      "LogaShot"
-#define AppVersion   "0.4.1"
+#define AppVersion   "0.5.0"
 #define AppPublisher "Мастерская Logachoff"
 #define AppURL       "https://logachoff.ru"
 #define AppExe       "LogaShot.exe"
@@ -32,7 +32,7 @@ MinVersion=10.0.17763
 DisableProgramGroupPage=yes
 PrivilegesRequiredOverridesAllowed=commandline
 OutputDir=..\dist
-OutputBaseFilename=LogaShot_0.4.1_setup
+OutputBaseFilename=LogaShot_0.5.0_setup
 SetupIconFile=..\assets\LogaShot.ico
 Compression=lzma2
 SolidCompression=yes

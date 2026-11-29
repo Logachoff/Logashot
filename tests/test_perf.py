@@ -67,6 +67,34 @@ def _wait(ms):
         time.sleep(0.002)
 
 
+def _pump_until(predicate, timeout_ms=3000):
+    """Крутить цикл событий, пока условие не выполнится (без фиксированных пауз).
+
+    Анимация fade и её finished идут через таймеры: под нагрузкой полного
+    прогона фиксированные 400 мс могли не уложиться, и тест краснел через
+    раз. Ждём сам переход, смысл проверки не меняется.
+    """
+    end = time.perf_counter() + timeout_ms / 1000
+    while time.perf_counter() < end:
+        if predicate():
+            return True
+        QApplication.processEvents()
+        time.sleep(0.002)
+    return predicate()
+
+
+def _hide_strangers(keep=()):
+    """Спрятать чужие видимые топ-левелы процесса перед проверками.
+
+    Остаточные окна соседних GUI-тестов живут в общем процессе: их события
+    и порядок окон мешают таймингам перехода (тот же класс причин, что п.24).
+    """
+    for widget in QApplication.topLevelWidgets():
+        if widget not in keep and widget.isVisible():
+            widget.hide()
+    QApplication.processEvents()
+
+
 def test_panel_shown_without_disk_or_history_on_release(app, monkeypatch):
     """Показ панели не ждёт автосохранения и записи в историю."""
     def boom(*args, **kwargs):
@@ -99,6 +127,7 @@ def test_pin_window_prepared_during_fade_and_shown_after(app):
     ov = _overlay()
     ov._selection = (100, 100, 400, 300)
     prepared, shown, created = [], [], []
+    closing_at_show = []  # состояние fade оверлея в момент показа окна
 
     def create():
         win = PinWindow(ov)  # как main.prepare_pin: собрать, но не показывать
@@ -108,17 +137,22 @@ def test_pin_window_prepared_during_fade_and_shown_after(app):
     def show():
         win = prepared.pop()  # как main.open_pin: показать готовое окно
         win.open()
+        closing_at_show.append(ov._closing)
         shown.append(win)
 
     ov.pin_started.connect(create)
     ov.pinned.connect(show)
     try:
+        _hide_strangers(keep=(ov,))
         ov._pin_action()
         assert len(prepared) == 1, "окно не собрано к началу анимации"
         assert not prepared[0].isVisible(), "окно показалось до конца анимации"
         assert shown == [], "показ должен ждать конца анимации оверлея"
-        _wait(400)
+        # ждём сам переход, а не фиксированную паузу: под нагрузкой fade
+        # мог не уложиться в прежние 400 мс
+        assert _pump_until(lambda: len(shown) == 1), "пин-окно так и не показалось"
         assert shown == [created[0]], "показали не то окно, что собрали"
+        assert closing_at_show == [False], "показ начался до конца анимации"
         assert shown[0].isVisible()
     finally:
         for win in created:

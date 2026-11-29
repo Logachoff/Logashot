@@ -14,7 +14,7 @@ OCR и «Пин» (заметность пина: «Пин» выведен из
 Позиционирование — в чистом модуле panel_layout.
 """
 
-from PySide6.QtCore import QPoint, QRect, QRectF, Qt, Signal
+from PySide6.QtCore import QCoreApplication, QPoint, QRect, QRectF, Qt, Signal
 from PySide6.QtGui import (
     QColor,
     QCursor,
@@ -25,6 +25,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QAbstractButton,
+    QComboBox,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -216,35 +217,41 @@ class _Divider(QWidget):
 # «в почту» без подписи и заливки, масштаб, настройки, закрыть);
 # «Пин» и OCR — обычный вес («Пин» — заметность;
 # OCR — рабочий инструмент с 0.3.0); brand — монограмма.
-_PANEL_SPEC = (
-    ("copy", "Скопировать в буфер — Ctrl+C", {"accent": True}),
-    None,
-    ("save", "Сохранить копию в папку — Ctrl+S", {}),
-    ("select", "Выбор — двигать и править объекты · клавиша V", {}),
-    ("arrow", "Стрелка — нажми и потяни · клавиша 1", {}),
-    ("text", "Текст — клик и печатай · клавиша 2", {}),
-    ("blur", "Замазать чувствительное — мозаика, не чёрный квадрат · клавиша 3", {}),
-    ("marker", "Маркер — обведи, как в Paint · клавиша 6", {}),
-    ("hl", "Выделение области — подсвети текстовый кусок · клавиша 7", {}),
-    ("frame", "Рамка — обведи прямоугольником, цвет как у аннотаций · клавиша 8", {}),
-    ("ocr", ("OCR — выдели текст, он попадёт в буфер (локально, без облака)"
-             " · клавиша 5"), {}),
-    ("num", "Номер шага — клик · клавиша 4", {}),
-    ("color", "Цвет аннотаций", {}),
-    ("undo", "Отменить — Ctrl+Z", {}),
-    None,
-    ("folder", "Открыть папку со скриншотами — Ctrl+O", {"ghost": True}),
-    ("mail", "Выслать по почте — Ctrl+M", {"ghost": True}),
-    ("resize", "Масштаб файла", {"ghost": True, "badge": "100%"}),
-    ("pin", "Закрепить поверх окон — скриншот подождёт рядом", {}),
-    None,
-    ("settings", "Настройки", {"ghost": True}),
-    ("cancel", "Отменить — Esc", {"ghost": True}),
-    None,
-    ("brand", "LogaShot · О программе", {"brand": True}),
-)
+# Строки переводятся ЗДЕСЬ, в момент сборки панели: модульная константа
+# вычислилась бы на импорте — до установки переводчика (v0.5).
+def panel_spec():
+    """Спецификация панели: (имя, тултип, флаги) и None-разделители."""
+    return (
+        ("copy", QCoreApplication.translate("panel", "Скопировать в буфер — Ctrl+C"), {"accent": True}),
+        None,
+        ("save", QCoreApplication.translate("panel", "Сохранить копию в папку — Ctrl+S"), {}),
+        ("select", QCoreApplication.translate("panel", "Выбор — двигать и править объекты · клавиша V"), {}),
+        ("arrow", QCoreApplication.translate("panel", "Стрелка — нажми и потяни · клавиша 1"), {}),
+        ("text", QCoreApplication.translate("panel", "Текст — клик и печатай · клавиша 2"), {}),
+        ("blur", QCoreApplication.translate("panel", "Замазать чувствительное — мозаика, не чёрный квадрат · клавиша 3"), {}),
+        ("marker", QCoreApplication.translate("panel", "Маркер — обведи, как в Paint · клавиша 6"), {}),
+        ("hl", QCoreApplication.translate("panel", "Выделение области — подсвети текстовый кусок · клавиша 7"), {}),
+        ("frame", QCoreApplication.translate("panel", "Рамка — обведи прямоугольником, цвет как у аннотаций · клавиша 8"), {}),
+        ("ocr", QCoreApplication.translate("panel", "OCR — выдели текст, он попадёт в буфер (локально, без облака) · клавиша 5"), {}),
+        ("num", QCoreApplication.translate("panel", "Номер шага — клик · клавиша 4"), {}),
+        ("color", QCoreApplication.translate("panel", "Цвет аннотаций"), {}),
+        ("undo", QCoreApplication.translate("panel", "Отменить — Ctrl+Z"), {}),
+        None,
+        ("folder", QCoreApplication.translate("panel", "Открыть папку со скриншотами — Ctrl+O"), {"ghost": True}),
+        ("mail", QCoreApplication.translate("panel", "Выслать по почте — Ctrl+M"), {"ghost": True}),
+        ("resize", QCoreApplication.translate("panel", "Масштаб файла"), {"ghost": True, "badge": "100%"}),
+        ("pin", QCoreApplication.translate("panel", "Закрепить поверх окон — скриншот подождёт рядом"), {}),
+        None,
+        ("settings", QCoreApplication.translate("panel", "Настройки"), {"ghost": True}),
+        ("cancel", QCoreApplication.translate("panel", "Отменить — Esc"), {"ghost": True}),
+        None,
+        ("brand", QCoreApplication.translate("panel", "LogaShot · О программе"), {"brand": True}),
+    )
 
-_SPEC_BY_NAME = {item[0]: (item[1], item[2]) for item in _PANEL_SPEC if item}
+
+def spec_by_name(items=None):
+    """Словарь «имя кнопки → (тултип, флаги)» из спецификации панели."""
+    return {item[0]: (item[1], item[2]) for item in (items or panel_spec()) if item}
 
 _TOOLBAR_STYLE = (
     f"#toolbar {{ background: {theme.INK}; border-radius: 14px;"
@@ -252,15 +259,15 @@ _TOOLBAR_STYLE = (
 )
 
 
-def _make_button(name, parent, on_trigger):
-    """Кнопка панели по имени из спецификации (_PANEL_SPEC)."""
-    tooltip, flags = _SPEC_BY_NAME[name]
+def _make_button(name, spec, parent, on_trigger):
+    """Кнопка панели по имени из спецификации (panel_spec)."""
+    tooltip, flags = spec[name]
     btn = IconButton(name, tooltip, parent, **flags)
     btn.clicked.connect(lambda checked=False, n=name: on_trigger(n))
     return btn
 
 
-def _fill_row(layout, names, parent, on_trigger, buttons, draggable):
+def _fill_row(layout, spec, names, parent, on_trigger, buttons, draggable):
     """Ряд кнопок панели; None в names — разделитель."""
     for name in names:
         if name is None:
@@ -270,7 +277,7 @@ def _fill_row(layout, names, parent, on_trigger, buttons, draggable):
                 div.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
             layout.addWidget(div)
             continue
-        btn = _make_button(name, parent, on_trigger)
+        btn = _make_button(name, spec, parent, on_trigger)
         layout.addWidget(btn)
         buttons[name] = btn
 
@@ -288,9 +295,10 @@ class ToolbarPanel(QFrame):
         layout.setContentsMargins(6, 6, 6, 6)
         layout.setSpacing(2)
         self._buttons = {}
-        names = [item if item is None else item[0] for item in _PANEL_SPEC]
-        _fill_row(layout, names, self, self.triggered.emit, self._buttons,
-                  draggable=False)
+        items = panel_spec()
+        names = [item if item is None else item[0] for item in items]
+        _fill_row(layout, spec_by_name(items), names, self, self.triggered.emit,
+                  self._buttons, draggable=False)
 
     def button(self, name):
         return self._buttons[name]
@@ -317,14 +325,16 @@ class PinPanel(QFrame):
         layout.setContentsMargins(6, 6, 6, 6)
         layout.setSpacing(2)
         self._buttons = {}
-        names = [item if item is None else item[0] for item in _PANEL_SPEC]
-        _fill_row(layout, names, self, self.triggered.emit, self._buttons,
-                  draggable=True)
+        items = panel_spec()
+        names = [item if item is None else item[0] for item in items]
+        _fill_row(layout, spec_by_name(items), names, self, self.triggered.emit,
+                  self._buttons, draggable=True)
         # «Пин» здесь — обратное действие: тултип «снять с пина»
         # и нажатое состояние (подсветка --navy), иначе неочевидно, что
         # кнопка — переключатель обратно в оверлей
         pin_btn = self._buttons["pin"]
-        pin_btn.setToolTip("Снять с пина — вернуться к захвату")
+        pin_btn.setToolTip(
+            QCoreApplication.translate("panel", "Снять с пина — вернуться к захвату"))
         pin_btn.set_active(True)
         self._drag_origin = None  # QPoint глобальный, пока тащим окно
 
@@ -360,7 +370,12 @@ class ScalePopup(QFrame):
 
     scale_chosen = Signal(int)
 
-    _OPTIONS = ((100, "100% — исходный"), (75, "75% — для переписки"), (50, "50% — для чатов"))
+    @staticmethod
+    def _scale_presets():
+        """Пресеты масштаба: перевод — в момент создания попапа."""
+        return ((100, QCoreApplication.translate("panel", "100% — исходный")),
+                (75, QCoreApplication.translate("panel", "75% — для переписки")),
+                (50, QCoreApplication.translate("panel", "50% — для чатов")))
 
     def __init__(self, parent):
         super().__init__(parent)
@@ -377,12 +392,12 @@ class ScalePopup(QFrame):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 6)
         layout.setSpacing(0)
-        label = QLabel("МАСШТАБ ФАЙЛА", self)
+        label = QLabel(QCoreApplication.translate("panel", "МАСШТАБ ФАЙЛА"), self)
         label.setStyleSheet(
             f"color: {theme.LINE}; font-size: 11px; padding: 4px 10px 6px;")
         layout.addWidget(label)
         self._options = {}
-        for value, text in self._OPTIONS:
+        for value, text in self._scale_presets():
             btn = QPushButton(text, self)
             btn.setCheckable(True)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -428,11 +443,12 @@ class ColorPopup(QFrame):
 
     color_chosen = Signal(str)
 
-    _SWATCHES = (
-        (theme.ANN_RED, "Красный — ошибка"),
-        (theme.ANN_YELLOW, "Жёлтый — обрати внимание"),
-        (theme.ANN_BLUE, "Синий — нейтрально"),
-    )
+    @staticmethod
+    def _swatches_spec():
+        """Пресеты цвета: перевод — в момент создания попапа."""
+        return ((theme.ANN_RED, QCoreApplication.translate("panel", "Красный — ошибка")),
+                (theme.ANN_YELLOW, QCoreApplication.translate("panel", "Жёлтый — обрати внимание")),
+                (theme.ANN_BLUE, QCoreApplication.translate("panel", "Синий — нейтрально")))
 
     def __init__(self, parent):
         super().__init__(parent)
@@ -444,11 +460,11 @@ class ColorPopup(QFrame):
         layout = QHBoxLayout(self)
         layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(8)
-        label = QLabel("ЦВЕТ", self)
+        label = QLabel(QCoreApplication.translate("panel", "ЦВЕТ"), self)
         label.setStyleSheet(f"color: {theme.LINE}; font-size: 11px;")
         layout.addWidget(label)
         self._swatches = {}
-        for hex_color, tooltip in self._SWATCHES:
+        for hex_color, tooltip in self._swatches_spec():
             sw = _Swatch(hex_color, tooltip, self)
             sw.clicked.connect(lambda checked=False, c=hex_color: self.color_chosen.emit(c))
             layout.addWidget(sw)
@@ -474,7 +490,7 @@ class ObjectColorButton(QAbstractButton):
         super().__init__(parent)
         self._color = QColor(theme.ANN_RED)
         self.setFixedSize(self.SIZE, self.SIZE)
-        self.setToolTip("Цвет объекта")
+        self.setToolTip(QCoreApplication.translate("panel", "Цвет объекта"))
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # не отбирает клавиши холста
 
@@ -539,7 +555,8 @@ class HotkeyButton(QPushButton):
         self._listening = False
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setToolTip("Нажми, затем — новое сочетание")
+        self.setToolTip(QCoreApplication.translate(
+            "panel", "Нажми, затем — новое сочетание"))
         self.setStyleSheet(
             f"QPushButton {{ border: 1px solid rgba(22, 33, 62, 46);"
             f" background: {theme.CARD}; border-radius: 8px;"
@@ -561,7 +578,7 @@ class HotkeyButton(QPushButton):
         self.setProperty("listening", True)
         self.style().unpolish(self)
         self.style().polish(self)
-        self.setText("Жду нажатия…")
+        self.setText(QCoreApplication.translate("panel", "Жду нажатия…"))
         self.setFocus()
 
     def _cancel_listen(self):
@@ -639,10 +656,11 @@ class SettingsPopup(QFrame):
     suppress_toggled = Signal(bool)
     autostart_toggled = Signal(bool)  # автозагрузка с Windows
 
-    _MODES = (
-        ("immediate", "Сразу — панель после выделения"),
-        ("ctrl", "По Ctrl — пока держишь клавишу"),
-    )
+    @staticmethod
+    def _modes_spec():
+        """Режимы панели: перевод — в момент создания попапа."""
+        return (("immediate", QCoreApplication.translate("panel", "Сразу — панель после выделения")),
+                ("ctrl", QCoreApplication.translate("panel", "По Ctrl — пока держишь клавишу")))
 
     def __init__(self, parent):
         super().__init__(parent)
@@ -659,12 +677,12 @@ class SettingsPopup(QFrame):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 6)
         layout.setSpacing(0)
-        title = QLabel("НАСТРОЙКИ", self)
+        title = QLabel(QCoreApplication.translate("panel", "НАСТРОЙКИ"), self)
         title.setStyleSheet(
             f"color: {theme.LINE}; font-size: 11px; padding: 4px 10px 6px;")
         layout.addWidget(title)
         self._modes = {}
-        for value, text in self._MODES:
+        for value, text in self._modes_spec():
             btn = QPushButton(text, self)
             btn.setCheckable(True)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -674,11 +692,12 @@ class SettingsPopup(QFrame):
 
         row = QHBoxLayout()
         row.setContentsMargins(10, 8, 10, 6)
-        hint = QLabel("Полоска-визитка", self)
+        hint = QLabel(QCoreApplication.translate("panel", "Полоска-визитка"), self)
         hint.setObjectName("hint")
         row.addWidget(hint)
         row.addStretch(1)
-        self._toggle = _Toggle("«Снято в LogaShot» в углу кадра — свободно отключается", self)
+        self._toggle = _Toggle(QCoreApplication.translate(
+            "panel", "«Снято в LogaShot» в углу кадра — свободно отключается"), self)
         self._toggle.clicked.connect(self._on_toggle)
         row.addWidget(self._toggle)
         layout.addLayout(row)
@@ -686,7 +705,7 @@ class SettingsPopup(QFrame):
         # фича v0.2: сочетание захвата (запись по клику) и перехват PrtScr
         row = QHBoxLayout()
         row.setContentsMargins(10, 2, 10, 0)
-        hint = QLabel("Горячая клавиша", self)
+        hint = QLabel(QCoreApplication.translate("panel", "Горячая клавиша"), self)
         hint.setObjectName("hint")
         row.addWidget(hint)
         row.addStretch(1)
@@ -698,7 +717,8 @@ class SettingsPopup(QFrame):
         # тихий скриншот всех экранов — свой хоткей, дубли запрещены
         row = QHBoxLayout()
         row.setContentsMargins(10, 2, 10, 0)
-        hint = QLabel("Тихий скриншот всех экранов", self)
+        hint = QLabel(
+            QCoreApplication.translate("panel", "Тихий скриншот всех экранов"), self)
         hint.setObjectName("hint")
         row.addWidget(hint)
         row.addStretch(1)
@@ -710,12 +730,13 @@ class SettingsPopup(QFrame):
 
         row = QHBoxLayout()
         row.setContentsMargins(10, 6, 10, 6)
-        hint = QLabel("Перехватывать PrtScr у Windows", self)
+        hint = QLabel(
+            QCoreApplication.translate("panel", "Перехватывать PrtScr у Windows"), self)
         hint.setObjectName("hint")
         row.addWidget(hint)
         row.addStretch(1)
-        self._suppress = _Toggle(
-            "Когда включено, стандартный снимок Windows не откроется", self)
+        self._suppress = _Toggle(QCoreApplication.translate(
+            "panel", "Когда включено, стандартный снимок Windows не откроется"), self)
         self._suppress.clicked.connect(self.suppress_toggled)
         row.addWidget(self._suppress)
         layout.addLayout(row)
@@ -723,12 +744,13 @@ class SettingsPopup(QFrame):
         # самопрописывание в автозагрузку Windows (v0.2)
         row = QHBoxLayout()
         row.setContentsMargins(10, 0, 10, 6)
-        hint = QLabel("Запускать вместе с Windows", self)
+        hint = QLabel(
+            QCoreApplication.translate("panel", "Запускать вместе с Windows"), self)
         hint.setObjectName("hint")
         row.addWidget(hint)
         row.addStretch(1)
-        self._autostart = _Toggle(
-            "LogaShot будет в трее сразу после входа в Windows", self)
+        self._autostart = _Toggle(QCoreApplication.translate(
+            "panel", "LogaShot будет в трее сразу после входа в Windows"), self)
         self._autostart.clicked.connect(self.autostart_toggled)
         row.addWidget(self._autostart)
         layout.addLayout(row)
@@ -742,7 +764,9 @@ class SettingsPopup(QFrame):
         """Запись основного сочетания: занятое тихим — отказ."""
         if hotkey_taken(combo) == "quiet":
             self._reject_hotkey(self._hotkey_btn, settings.capture_hotkey(),
-                                "Занято тихим скриншотом — выбери другое")
+                                QCoreApplication.translate(
+                                    "panel", "Занято тихим скриншотом — "
+                                             "выбери другое"))
             return
         self.hotkey_chosen.emit(combo)
 
@@ -750,7 +774,9 @@ class SettingsPopup(QFrame):
         """Запись сочетания тихого захвата: занятое основным — отказ."""
         if hotkey_taken(combo) == "capture":
             self._reject_hotkey(self._quiet_btn, settings.quiet_hotkey(),
-                                "Занято захватом — выбери другое сочетание")
+                                QCoreApplication.translate(
+                                    "panel", "Занято захватом — выбери "
+                                             "другое сочетание"))
             return
         self.quiet_hotkey_chosen.emit(combo)
 
@@ -797,6 +823,17 @@ class SettingsWindow(SettingsPopup):
 
     _RADIUS = 12  # как у попапа панели (border-radius в stylesheet #popup)
 
+    language_chosen = Signal(str)  # settings.LANGUAGES
+
+    # Подписи выбора языка — ДВУЯЗЫЧНЫЕ постоянно и намеренно не переводятся:
+    # вернуться к своему языку можно, не зная текущего. Ключи — значения
+    # ключа settings.language().
+    _LANGUAGES = (
+        (settings.LANGUAGE_SYSTEM, "Как в системе / As in system"),
+        ("ru", "Русский"),
+        ("en", "English"),
+    )
+
     def __init__(self):
         super().__init__(None)
         self.setWindowFlags(Qt.WindowType.Popup
@@ -805,6 +842,38 @@ class SettingsWindow(SettingsPopup):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         # тултип кнопки записи сочетания: попап-окно активно не всегда
         self.setAttribute(Qt.WidgetAttribute.WA_AlwaysShowToolTips)
+        self._add_language_row()
+
+    def _add_language_row(self):
+        """Выбор языка интерфейса: применяется после перезапуска (решение 29.11)."""
+        row = QHBoxLayout()
+        row.setContentsMargins(10, 2, 10, 0)
+        hint = QLabel("Язык интерфейса / Interface language", self)
+        hint.setObjectName("hint")
+        row.addWidget(hint)
+        row.addStretch(1)
+        self._language = QComboBox(self)
+        for value, label in self._LANGUAGES:
+            self._language.addItem(label, value)
+        self._language.currentIndexChanged.connect(self._on_language)
+        row.addWidget(self._language)
+        self.layout().addLayout(row)
+        note = QLabel("Применится после перезапуска / Applied after restart", self)
+        note.setObjectName("hint")
+        note.setContentsMargins(10, 2, 10, 8)
+        self.layout().addWidget(note)
+
+    def _on_language(self, index):
+        self.language_chosen.emit(self._language.itemData(index))
+
+    def set_language(self, value):
+        """Отметить сохранённый выбор (без лишнего сигнала)."""
+        index = self._language.findData(value)
+        if index < 0:
+            index = self._language.findData(settings.LANGUAGE_SYSTEM)
+        self._language.blockSignals(True)
+        self._language.setCurrentIndex(index)
+        self._language.blockSignals(False)
 
     def paintEvent(self, event):
         """Фон и рамка окна.

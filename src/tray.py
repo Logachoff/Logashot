@@ -2,7 +2,7 @@
 
 import sys
 
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import QCoreApplication, QUrl
 from PySide6.QtGui import QDesktopServices, QIcon
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
@@ -18,13 +18,13 @@ import updates
 class TrayIcon(QSystemTrayIcon):
     """Трей: ЛКМ = захват (как PrtScr), ПКМ = меню.
 
-    Порядок меню: «Снять скриншот» → «Сохранить все экраны» → «Проверить
-    обновления» → «Настройки» → «О программе» → «Выход». «Сохранить все
-    экраны» — тихий захват без оверлея (та же механика, что хоткей
-    Shift+PrtScr); «Настройки» открывает то же окно, что шестерёнка на
-    панели, без захвата; «О программе» — компактный диалог; «Проверить
-    обновления» — единственный пункт, который ходит в сеть, и только по
-    клику.
+    Порядок меню: «Снять скриншот» → «Сохранить
+    все экраны» → «Проверить обновления» → «Настройки» → «О программе» →
+    «Выход». «Сохранить все экраны» — тихий захват без оверлея (та же
+    механика, что хоткей Shift+PrtScr); «Настройки» открывает то же окно,
+    что шестерёнка на панели, без захвата; «О программе» — компактный диалог
+    (план 27.10); «Проверить обновления» — единственный пункт, который ходит
+    в сеть, и только по клику.
     """
 
     def __init__(self, icon: QIcon, on_capture, on_settings, on_quit,
@@ -36,18 +36,24 @@ class TrayIcon(QSystemTrayIcon):
         self.activated.connect(self._handle_activation)
 
         menu = QMenu()
-        capture_action = menu.addAction("Снять скриншот")
+        capture_action = menu.addAction(
+            QCoreApplication.translate("tray", "Снять скриншот"))
         capture_action.triggered.connect(on_capture)
-        save_all_action = menu.addAction("Сохранить все экраны")
+        save_all_action = menu.addAction(
+            QCoreApplication.translate("tray", "Сохранить все экраны"))
         save_all_action.triggered.connect(on_save_all or on_capture)
-        check_action = menu.addAction("Проверить обновления")
+        check_action = menu.addAction(
+            QCoreApplication.translate("tray", "Проверить обновления"))
         check_action.triggered.connect(on_check_updates or self.check_updates)
-        settings_action = menu.addAction("Настройки")
+        settings_action = menu.addAction(
+            QCoreApplication.translate("tray", "Настройки"))
         settings_action.triggered.connect(on_settings)
-        about_action = menu.addAction("О программе")
+        about_action = menu.addAction(
+            QCoreApplication.translate("tray", "О программе"))
         about_action.triggered.connect(on_about or about.show_about)
         menu.addSeparator()
-        quit_action = menu.addAction("Выход")
+        quit_action = menu.addAction(
+            QCoreApplication.translate("tray", "Выход"))
         quit_action.triggered.connect(on_quit)
         self.setContextMenu(menu)
 
@@ -69,11 +75,18 @@ class TrayIcon(QSystemTrayIcon):
         action = None
         if state == updates.NEWER:
             # текст короче, чем в карточке: скачать можно прямо из тоста
-            text, action = f"Доступна версия {found}", "Скачать"
+            text = QCoreApplication.translate(
+                "tray", "Доступна версия {version}").format(version=found)
+            action = QCoreApplication.translate("tray", "Скачать")
         elif state == updates.ACTUAL:
-            text = "У вас актуальная версия"
+            # короткая форма: в тосте место дороже, но версия с сервера
+            # видна и здесь
+            text = QCoreApplication.translate(
+                "tray", "У вас актуальная версия (v{version})").format(
+                    version=found)
         else:
-            text = "Не удалось проверить — нет связи или GitHub недоступен"
+            text = QCoreApplication.translate(
+                "tray", "Не удалось проверить — нет связи или GitHub недоступен")
         toast = toast_mod.show_launch(text, self.geometry(),
                                       action_text=action)
         if action is not None:
@@ -127,6 +140,7 @@ def _fill_settings_window(win):
     win.set_quiet_hotkey_label(hotkey.combo_label(settings.quiet_hotkey()))
     win.set_suppress_prtscr(settings.suppress_prtscr())
     win.set_autostart(settings.autostart_enabled())
+    win.set_language(settings.language())
 
 
 def create_settings_window():
@@ -139,6 +153,7 @@ def create_settings_window():
     win.quiet_hotkey_chosen.connect(_apply_quiet_hotkey)
     win.suppress_toggled.connect(_apply_suppress)
     win.autostart_toggled.connect(_apply_autostart)
+    win.language_chosen.connect(settings.set_language)
     return win
 
 

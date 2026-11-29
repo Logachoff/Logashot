@@ -33,7 +33,13 @@
 (допускается несколько пин-окон).
 """
 
-from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QRect, Qt
+from PySide6.QtCore import (
+    QCoreApplication,
+    QEasingCurve,
+    QPropertyAnimation,
+    QRect,
+    Qt,
+)
 from PySide6.QtGui import (
     QColor,
     QCursor,
@@ -219,9 +225,12 @@ class TitleBar(QWidget):
         title.setStyleSheet(f"color: {theme.MUTED}; font-size: 12px;")
         layout.addWidget(title)
         layout.addStretch(1)
-        self.btn_min = _TitleButton("min", "Свернуть", self)
-        self.btn_max = _TitleButton("max", "Развернуть во весь экран", self)
-        self.btn_close = _TitleButton("cancel", "Закрыть", self, danger=True)
+        self.btn_min = _TitleButton(
+            "min", QCoreApplication.translate("pin", "Свернуть"), self)
+        self.btn_max = _TitleButton(
+            "max", QCoreApplication.translate("pin", "Развернуть во весь экран"), self)
+        self.btn_close = _TitleButton(
+            "cancel", QCoreApplication.translate("pin", "Закрыть"), self, danger=True)
         layout.addWidget(self.btn_min)
         layout.addWidget(self.btn_max)
         layout.addWidget(self.btn_close)
@@ -231,8 +240,8 @@ class TitleBar(QWidget):
 
     def set_maximized(self, maximized):
         self.btn_max._icon = "restore" if maximized else "max"
-        self.btn_max.setToolTip("Восстановить" if maximized
-                                else "Развернуть во весь экран")
+        self.btn_max.setToolTip(QCoreApplication.translate(
+            "pin", "Восстановить" if maximized else "Развернуть во весь экран"))
         self.btn_max.update()
 
     def mousePressEvent(self, event):

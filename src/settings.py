@@ -33,7 +33,7 @@ _MODIFIER_ORDER = ("ctrl", "alt", "shift", "win")  # канонический п
 def _migrate_hotkey(combo):
     """Старые записи → имена физических клавиш при чтении; значение не переписываем.
 
-    Кириллица («alt+я», записано при русской раскладке) → «alt+z» —
+    кириллица («alt+я», записано при русской раскладке) → «alt+z» —
     keyboard строит таблицу имён по активной раскладке на старте, и имя «я»
     при английской раскладке не разрешается, хуки не встают.
     «*» → физическая клавиша Shift+8 — имя «*» в keyboard раскрывается
@@ -160,7 +160,7 @@ def set_quiet_hotkey(combo):
 
 
 def autostart_enabled():
-    """Автозагрузка с Windows (фича v0.2): дефолт — включена.
+    """Автозагрузка с Windows: дефолт — включена.
 
     Это единственный флаг автозагрузки: реестр приводится к нему при старте
     приложения и по тумблеру в настройках (autostart.sync).
@@ -182,4 +182,24 @@ def pin_hint_shown():
 def mark_pin_hint_shown():
     s = _store()
     s.setValue("app/pin_hint_shown", True)
+    s.sync()
+
+
+# Язык интерфейса: «как в системе» по умолчанию.
+# Значения совпадают с i18n.CHOICES; битое значение трактуем как system.
+LANGUAGE_SYSTEM = "system"
+LANGUAGES = (LANGUAGE_SYSTEM, "ru", "en")
+
+
+def language():
+    """Выбор языка интерфейса: system | ru | en."""
+    value = _store().value("language", LANGUAGE_SYSTEM, type=str)
+    return value if value in LANGUAGES else LANGUAGE_SYSTEM
+
+
+def set_language(value):
+    if value not in LANGUAGES:
+        raise ValueError(f"неизвестный язык интерфейса: {value}")
+    s = _store()
+    s.setValue("language", value)
     s.sync()

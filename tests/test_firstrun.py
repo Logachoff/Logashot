@@ -11,7 +11,14 @@ import pytest
 from PySide6.QtWidgets import QLabel, QPushButton
 
 import settings as s
-from firstrun import _BUTTON_TEXT, _HEADLINE, _ITEMS, _SUBTITLE, FirstRunWindow, show_first_run
+from firstrun import (
+    FirstRunWindow,
+    button_text,
+    headline,
+    items,
+    show_first_run,
+    subtitle,
+)
 
 
 @pytest.fixture(scope="module")
@@ -24,13 +31,14 @@ def qapp():
 def test_window_contains_all_items(qapp):
     win = FirstRunWindow()
     texts = [label.text() for label in win.findChildren(QLabel)]
-    assert _HEADLINE in texts
-    assert _SUBTITLE in texts
-    for _, text in _ITEMS:
+    assert headline() in texts
+    assert subtitle() in texts
+    rows = items()
+    for _, text in rows:
         assert text in texts  # все 4 пункта — дословно из мока
     buttons = [b.text() for b in win.findChildren(QPushButton)]
-    assert _BUTTON_TEXT in buttons
-    assert len(_ITEMS) == 4
+    assert button_text() in buttons
+    assert len(rows) == 4
 
 
 def test_first_run_shown_once(tmp_path, monkeypatch):

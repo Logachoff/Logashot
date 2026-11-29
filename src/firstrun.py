@@ -1,4 +1,4 @@
-"""Окно первого запуска (фича v0.2).
+"""Окно первого запуска.
 
 Приложение стартует без окон и выглядит «не запустилось» (баг-репорт
 18.10) — поэтому при первом старте показываем короткую инструкцию:
@@ -10,7 +10,7 @@
 Тексты — дословно из мока v2.13 (кадр v212_01_first_run.png).
 """
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QCoreApplication, Qt
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
@@ -18,18 +18,36 @@ import theme
 
 _CARD_W = 370  # ширина карточки (мок)
 _RADIUS = 16
-_HEADLINE = "LogaShot — как это работает"
-_SUBTITLE = "Покажу один раз. Дальше — просто работает."
-_ITEMS = (
-    ("PrtScr", ("Нажми и выдели область. Скриншот сразу сохраняется в "
-                "«Рисунки/LogaShot» и копируется в буфер.")),
-    ("Ctrl+C", "Кадр в буфер — отправляй куда привык. В почту — Ctrl+M."),
-    ("Пин", ("Закрепит скрин поверх окон — переписывай из 1С в Excel, "
-             "не переключаясь.")),
-    ("Маркер", ("Обведи текст, замажь лишнее, подсвети главное — как в Paint, "
-                "только быстрее.")),
-)
-_BUTTON_TEXT = "Логика понятна )"
+# Тексты окна — функции: строки переводятся в момент показа (модульный
+# литерал вычислился бы до установки переводчика, v0.5).
+def headline():
+    return QCoreApplication.translate("firstrun", "LogaShot — как это работает")
+
+
+def subtitle():
+    return QCoreApplication.translate(
+        "firstrun", "Покажу один раз. Дальше — просто работает.")
+
+
+def items():
+    """Пункты онбординга: (бейдж, текст). Бейджи-клавиши не переводятся."""
+    return (
+        ("PrtScr", QCoreApplication.translate("firstrun", "Нажми и выдели область. Скриншот сразу "
+                                  "сохраняется в «Рисунки/LogaShot» и "
+                                  "копируется в буфер.")),
+        ("Ctrl+C", QCoreApplication.translate("firstrun", "Кадр в буфер — отправляй куда привык. "
+                                  "В почту — Ctrl+M.")),
+        (QCoreApplication.translate("firstrun", "Пин"),
+         QCoreApplication.translate("firstrun", "Закрепит скрин поверх окон — переписывай из 1С "
+                        "в Excel, не переключаясь.")),
+        (QCoreApplication.translate("firstrun", "Маркер"),
+         QCoreApplication.translate("firstrun", "Обведи текст, замажь лишнее, подсвети главное — "
+                        "как в Paint, только быстрее.")),
+    )
+
+
+def button_text():
+    return QCoreApplication.translate("firstrun", "Логика понятна )")
 
 
 class FirstRunWindow(QWidget):
@@ -41,22 +59,23 @@ class FirstRunWindow(QWidget):
             Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint,
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        self.setWindowTitle(_HEADLINE)
+        self.setWindowTitle(headline())
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 22, 24, 22)
         layout.setSpacing(0)
 
-        headline = QLabel(_HEADLINE, self)
-        headline.setStyleSheet(
+        headline_label = QLabel(headline(), self)
+        headline_label.setStyleSheet(
             f"color: {theme.INK}; font-size: 17px; font-weight: 800;")
-        layout.addWidget(headline)
-        subtitle = QLabel(_SUBTITLE, self)
-        subtitle.setStyleSheet(
+        layout.addWidget(headline_label)
+        subtitle_label = QLabel(subtitle(), self)
+        subtitle_label.setStyleSheet(
             f"color: {theme.MUTED}; font-size: 12px; padding: 4px 0 14px;")
-        layout.addWidget(subtitle)
+        layout.addWidget(subtitle_label)
 
-        for i, (key, text) in enumerate(_ITEMS):
+        rows = items()
+        for i, (key, text) in enumerate(rows):
             row = QHBoxLayout()
             row.setSpacing(10)
             badge = QLabel(key, self)
@@ -73,10 +92,10 @@ class FirstRunWindow(QWidget):
                 f"color: {theme.INK}; font-size: 13px; line-height: 1.45;")
             row.addWidget(label, 1)
             layout.addLayout(row)
-            if i < len(_ITEMS) - 1:
+            if i < len(rows) - 1:
                 layout.addSpacing(11)
 
-        button = QPushButton(_BUTTON_TEXT, self)
+        button = QPushButton(button_text(), self)
         button.setCursor(Qt.CursorShape.PointingHandCursor)
         hover = QColor(theme.ACCENT).darker(115).name()  # hover мока
         button.setStyleSheet(

@@ -17,13 +17,19 @@ devicePixelRatio, QImageWriter пишет пиксели как есть.
 from datetime import datetime
 from pathlib import Path
 
+from PySide6.QtCore import QCoreApplication
 from PySide6.QtGui import QGuiApplication
 
 import screengrab
 import storage
 
 TOAST_MS = 2000  # тихий тост живёт ~2 с, действий в нём нет
-FAIL_TEXT = "Файл не сохранился — проверьте доступ к папке"
+
+
+def fail_text():
+    """Тост-ошибка тихого захвата (перевод — в момент показа)."""
+    return QCoreApplication.translate(
+        "quiet", "Файл не сохранился — проверьте доступ к папке")
 
 
 def file_names(moment, counter, monitors):
@@ -42,18 +48,21 @@ def file_names(moment, counter, monitors):
 
 def screen_word(count):
     """Счётное слово для числа экранов: 1 экран, 2 экрана, 5 экранов."""
+    # формы переводятся по отдельности: в en «screen»/«screens»
     if count % 10 == 1 and count % 100 != 11:
-        return "экран"
+        return QCoreApplication.translate("quiet", "экран")
     if 2 <= count % 10 <= 4 and not 12 <= count % 100 <= 14:
-        return "экрана"
-    return "экранов"
+        return QCoreApplication.translate("quiet", "экрана")
+    return QCoreApplication.translate("quiet", "экранов")
 
 
 def toast_text(count):
     """Тост на весь захват: «Сохранено» или «Сохранено: N экрана»."""
     if count == 1:
-        return "Сохранено"
-    return f"Сохранено: {count} {screen_word(count)}"
+        return QCoreApplication.translate("quiet", "Сохранено")
+    return QCoreApplication.translate(
+        "quiet", "Сохранено: {count} {word}").format(
+            count=count, word=screen_word(count))
 
 
 def screens():

@@ -297,5 +297,5 @@ def test_quiet_capture_failure_shows_error_toast(capsys):
     notified = []
     assert main_mod._run_quiet_capture(
         _FakeOverlay(False), notified.append, capture=boom) is None
-    assert notified == [quiet.FAIL_TEXT]
+    assert notified == [quiet.fail_text()]
     assert "нет доступа к папке" in capsys.readouterr().err  # причина — в лог
