@@ -6,7 +6,7 @@
 нажал PrtScr, выделил область, разметил, сохранил или скопировал.
 Без аккаунта, без облака и без подписок — кадр не покидает машину.
 
-*A simple, lightweight Windows screenshot tool for quick everyday work — capture, annotate, pin, offline OCR. Fully local and private; the interface is in Russian.*
+*A simple, lightweight Windows screenshot tool for quick everyday work — capture, annotate, pin, offline OCR. Fully local and private; interface in Russian and English.*
 
 Текущая версия — **0.5.0** (см. [CHANGELOG.md](CHANGELOG.md)).
 
