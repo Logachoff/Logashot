@@ -211,8 +211,9 @@ def test_reload_recreates_hooks(portable_settings, monkeypatch):
     monkeypatch.setattr(hotkey.keyboard, "unhook_all", lambda: calls.clear())
 
     listener = hotkey.HotkeyListener()
-    listener.reload()  # дефолт: PrtScr + тихий Shift+PrtScr — два своих хука
+    listener.reload()  # дефолт: heartbeat + PrtScr + тихий PrtScr
     assert [(kind, suppress) for kind, _, suppress in calls] == [
+        ("hook", False),  # heartbeat событий
         ("hook", True),  # захват
         ("hook", True),  # тихий скриншот всех экранов
     ]
@@ -221,10 +222,11 @@ def test_reload_recreates_hooks(portable_settings, monkeypatch):
     s.set_suppress_prtscr(False)
     listener.reload()  # сменили сочетание и выключили тумблер — без перезапуска
     assert [(kind, suppress) for kind, _, suppress in calls] == [
-        ("hotkey", True),  # своё сочетание через add_hotkey
+        ("hook", False),  # heartbeat событий
+        ("hotkey", False),  # своё сочетание: без suppress
         ("hook", True),  # тихий хоткей живёт всегда
     ]
-    assert calls[0][1] == "ctrl+alt+x"
+    assert calls[1][1] == "ctrl+alt+x"
 
 
 def test_prtscr_hook_ignores_numpad_asterisk(portable_settings, monkeypatch):
@@ -239,7 +241,7 @@ def test_prtscr_hook_ignores_numpad_asterisk(portable_settings, monkeypatch):
     listener = hotkey.HotkeyListener()
     listener.triggered.connect(lambda: fired.append(True))
     listener.reload()
-    handler = handlers[0]
+    handler = handlers[1]  # handlers[0] — heartbeat событий
 
     # NumPad-* (scan 55, цифровой блок) — символ печатается, захвата нет
     numpad = keyboard.KeyboardEvent(

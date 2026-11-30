@@ -1,6 +1,6 @@
 # LogaShot
 
-**Скачать:** [Установщик (EXE)](https://github.com/Logachoff/Logashot/releases/download/v0.5.0/LogaShot_0.5.0_setup.exe) · [Portable (ZIP)](https://github.com/Logachoff/Logashot/releases/download/v0.5.0/LogaShot_0.5.0_portable.zip) · [Все релизы](https://github.com/Logachoff/Logashot/releases)
+**Скачать:** [Установщик (EXE)](https://github.com/Logachoff/Logashot/releases/download/v0.5.1/LogaShot_0.5.1_setup.exe) · [Portable (ZIP)](https://github.com/Logachoff/Logashot/releases/download/v0.5.1/LogaShot_0.5.1_portable.zip) · [Все релизы](https://github.com/Logachoff/Logashot/releases)
 
 Простой скриншотер для Windows — для быстрой и удобной ежедневной работы:
 нажал PrtScr, выделил область, разметил, сохранил или скопировал.
@@ -8,7 +8,7 @@
 
 *A simple, lightweight Windows screenshot tool for quick everyday work — capture, annotate, pin, offline OCR. Fully local and private; interface in Russian and English.*
 
-Текущая версия — **0.5.0** (см. [CHANGELOG.md](CHANGELOG.md)).
+Текущая версия — **0.5.1** (см. [CHANGELOG.md](CHANGELOG.md)).
 
 ![Оверлей захвата: выделение области и панель инструментов](docs/assets/logashot_overlay.png)
 
@@ -101,8 +101,8 @@ python src\main.py
 
 | Файл | Что это |
 |---|---|
-| [`LogaShot_0.5.0_setup.exe`](https://github.com/Logachoff/Logashot/releases/download/v0.5.0/LogaShot_0.5.0_setup.exe) (~22 МБ) | Установщик: копирует программу в `Program Files`, создаёт ярлыки и деинсталляцию; настройки — в реестре |
-| [`LogaShot_0.5.0_portable.zip`](https://github.com/Logachoff/Logashot/releases/download/v0.5.0/LogaShot_0.5.0_portable.zip) (~29 МБ) | Portable: распаковать в любую папку и запустить `LogaShot.exe`; настройки — в `settings.ini` рядом с ним |
+| [`LogaShot_0.5.1_setup.exe`](https://github.com/Logachoff/Logashot/releases/download/v0.5.1/LogaShot_0.5.1_setup.exe) (~22 МБ) | Установщик: копирует программу в `Program Files`, создаёт ярлыки и деинсталляцию; настройки — в реестре |
+| [`LogaShot_0.5.1_portable.zip`](https://github.com/Logachoff/Logashot/releases/download/v0.5.1/LogaShot_0.5.1_portable.zip) (~29 МБ) | Portable: распаковать в любую папку и запустить `LogaShot.exe`; настройки — в `settings.ini` рядом с ним |
 
 Состав у них общий — один и тот же `LogaShot.exe` и папка `_internal`. Отличие только в том,
 где живут настройки: установщик не кладёт маркер `portable` и `settings.ini`, поэтому

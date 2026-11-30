@@ -26,10 +26,28 @@ PrtScr ставим не по имени «print screen»: в таблицах k
 него строит quiet_hooks_for, сигнал — quiet. Модификаторы сочетания с PrtScr
 сверяются «ровно» (prtscr_hit): Shift+PrtScr уходит тихому захвату и не
 открывает оверлей по одиночному PrtScr.
+
+Живучесть хука: Windows молча снимает
+WH_KEYBOARD_LL, если колбэк не уложился в LowLevelHooksTimeout, а поток
+слушателя keyboard при этом жив и молчит. Поэтому колбэк только считает
+события (heartbeat), а QTimer-watchdog сравнивает метку последнего события
+с активностью пользователя (GetLastInputInfo) и переустанавливает хуки.
+Диагностика — в %TEMP%\\LogaShot_hotkey.log.
+
+Подавление своего сочетания выключено (suppress=False): в keyboard
+suppress на сочетании блокирует физическое нажатие модификаторов и на их
+отпускании досылает вставленное нажатие, из-за чего Shift/Alt «залипают»
+в чужих приложениях. Подавляется только системный
+снимок по PrtScr — там работает наш собственный низкоуровневый хук.
 """
 
+import ctypes
+import os
+import time
+from pathlib import Path
+
 import keyboard
-from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
 
 import settings
 
@@ -70,7 +88,7 @@ for _i in range(1, 13):  # F1..F12
 
 # NumPad-* в keyboard — «num *» (scan 55), а символ «*» на основной клавиатуре
 # печатается как Shift+8. Имя «*» в keyboard раскрывается в оба scan-кода
-# (55 и 9) — иначе хук на символ ловил NumPad-*, поэтому разводим имена.
+# (55 и 9) — так хук на символ ловил NumPad-* поэтому разводим имена.
 _NUMPAD_KEYS = {
     Qt.Key.Key_Asterisk: ("num *", "Num *"),
 }
@@ -94,6 +112,18 @@ _RU_LAYOUT = {
 # PrtScr и NumPad-* делят scan-код 55 — различаем их по признаку цифрового блока.
 PRTSCR_SCAN_CODE = 55
 PRTSCR_COMBO = "print screen"
+
+# --- heartbeat, watchdog и лог хоткеев ---
+HOOK_LOG_NAME = "LogaShot_hotkey.log"
+HOOK_LOG_MAX_BYTES = 512 * 1024   # держим два файла: лог живёт годами
+WATCHDOG_INTERVAL_MS = 25_000     # шаг проверки
+HOOK_SILENCE_SEC = 60.0           # столько тишины при активном пользователе = хук снят
+USER_IDLE_SEC = 30.0              # ввод был раньше — пользователь неактивен, хук не виноват
+REINSTALL_GAP_SEC = 30.0          # переустановка не чаще раза в 30 с
+INSTALL_RETRY_SEC = 5.0           # повтор установки после ошибки
+HEARTBEAT_LOG_SEC = 300.0         # строка «хук жив» не чаще раза в 5 минут
+WM_NULL = 0x0000                  # пробуждение GetMessage при остановке потока
+WM_QUIT = 0x0012                  # штатный выход из цикла сообщений keyboard
 
 
 def key_name(key, text="", keypad=False):
@@ -221,7 +251,7 @@ def prtscr_hit(combo, event, pressed):
 
 
 def taken_by(combo, capture_combo, quiet_combo):
-    """Кем занято сочетание: «capture» | «quiet» | None (дубли запрещены)."""
+    """Кем занято сочетание: «capture» | «quiet» | None."""
     if combo == capture_combo:
         return "capture"
     if combo == quiet_combo:
@@ -238,23 +268,171 @@ def is_prtscr_event(scan_code, is_keypad):
     return scan_code == PRTSCR_SCAN_CODE and not is_keypad
 
 
+# --- часы, активность пользователя, лог и решение watchdog ---
+
+def _now():
+    """Монотонные часы heartbeat/watchdog (монотонные — не зависят от перевода
+    системного времени; в тестах подменяются)."""
+    return time.monotonic()
+
+
+class _LastInputInfo(ctypes.Structure):
+    """LASTINPUTINFO: тик последнего ввода клавиатуры/мыши в системе."""
+
+    _fields_ = [("cbSize", ctypes.c_uint), ("dwTime", ctypes.c_uint)]
+
+
+def system_idle_seconds():
+    """Сколько секунд назад в системе был последний ввод (GetLastInputInfo).
+
+    Так watchdog отличает «пользователь не работает» от «хук снят»: ночью
+    и на заблокированном экране событий нет по делу. Если API недоступен —
+    считаем пользователя активным: лучше лишняя переустановка, чем мёртвые
+    хоткеи.
+    """
+    info = _LastInputInfo()
+    info.cbSize = ctypes.sizeof(info)
+    try:
+        if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(info)):
+            return 0.0
+        ticks = ctypes.windll.kernel32.GetTickCount()
+    except (AttributeError, OSError):
+        return 0.0
+    # GetTickCount переполняется через 49,7 суток — разницу берём по модулю 32 бита
+    return ((ticks - info.dwTime) & 0xFFFFFFFF) / 1000.0
+
+
+def log_path():
+    """Лог хоткеев в %TEMP%: без прав администратора, portable и installed одинаково."""
+    return Path(os.environ.get("TEMP", ".")) / HOOK_LOG_NAME
+
+
+def log_event(message):
+    """Строка диагностики хоткеев: реальное время + текст; ошибки записи не мешают.
+
+    Лог живёт годами — при переполнении предыдущий файл уезжает в `.1`
+    (держки два файла по 512 КиБ, старый перезаписывается).
+    """
+    path = log_path()
+    line = f"{time.strftime('%Y-%m-%d %H:%M:%S')}\t{message}\n"
+    try:
+        if path.exists() and path.stat().st_size > HOOK_LOG_MAX_BYTES:
+            path.replace(path.parent / (path.name + ".1"))
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(line)
+    except OSError:
+        pass  # лог — не повод падать: хоткеи важнее
+
+
+def listener_thread_dead():
+    """Умер ли поток-насос keyboard: хук умирает вместе с ним.
+
+    Пока поток жив и молчит — это подозрение (watchdog_reason). Если потока
+    нет вовсе (слушатель не поднят) — False: переустановка не нужна, его
+    поднимет первый же hook().
+    """
+    listener = getattr(keyboard, "_listener", None)
+    thread = getattr(listener, "listening_thread", None) if listener else None
+    return thread is not None and not thread.is_alive()
+
+
+def watchdog_reason(now, last_event, last_reinstall, idle_sec):
+    """Причина переустановки хуков или None — решение сторожа.
+
+    Хук считается снятым, только если: пользователь активно работает (ввод
+    был не позже USER_IDLE_SEC назад), событий хук не видел дольше
+    HOOK_SILENCE_SEC и переустановка не делалась последние REINSTALL_GAP_SEC.
+    Чистая функция — вся логика сторожа под тестом, таймер только дёргает её.
+    """
+    if idle_sec >= USER_IDLE_SEC:
+        return None  # пользователь не работает: молчание хука законно
+    silence = now - last_event
+    if silence <= HOOK_SILENCE_SEC:
+        return None
+    if last_reinstall and now - last_reinstall < REINSTALL_GAP_SEC:
+        return None
+    return (f"хук не видел событий {silence:.0f} с, "
+            f"последний ввод в системе {idle_sec:.0f} с назад")
+
+
 class HotkeyListener(QObject):
     """Слушает хоткеи глобально и испускает Qt-сигналы triggered / quiet."""
 
     triggered = Signal()  # захват с выделением области
     quiet = Signal()  # тихий скриншот всех экранов
 
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._events = 0              # сколько событий видел хук (heartbeat)
+        self._triggers = {}           # срабатывания хоткеев по видам (для лога)
+        self._last_event = _now()     # монотонная метка последнего события
+        self._last_reinstall = 0.0    # когда хуки переставляли в последний раз
+        self._last_log = 0.0          # когда писали строку heartbeat в лог
+        self._heartbeat_hook = None   # колбэк, который принимает все события
+        # Таймер создаётся в том же потоке, что и слушатель (главный поток Qt):
+        # проверка идёт в GUI-потоке, решает чистая функция watchdog_reason.
+        self._watchdog = QTimer(self)
+        self._watchdog.setInterval(WATCHDOG_INTERVAL_MS)
+        self._watchdog.timeout.connect(self.check_watchdog)
+
     def start(self):
-        self.reload()
+        self._install_all("старт")
+        self._watchdog.start()
+        log_event(f"сторож включён: проверка каждые {WATCHDOG_INTERVAL_MS // 1000} с, "
+                  f"порог тишины {HOOK_SILENCE_SEC:.0f} с при активном пользователе, "
+                  f"простой больше {USER_IDLE_SEC:.0f} с — не повод")
 
     def reload(self):
         """Пересоздать хуки из настроек — применение без перезапуска (v0.2)."""
-        keyboard.unhook_all()
-        for combo, suppress in hooks_for(settings.capture_hotkey(),
-                                         settings.suppress_prtscr()):
-            self._install(combo, suppress, self.triggered.emit)
-        for combo, suppress in quiet_hooks_for(settings.quiet_hotkey()):
-            self._install(combo, suppress, self.quiet.emit)
+        self._install_all("смена настроек")
+
+    def _install_all(self, reason):
+        """Поставить хуки заново: heartbeat → захват → тихий скриншот.
+
+        Исключение при установке одного хука не оставляет приложение без
+        остальных: причина уходит в лог, повтор — через INSTALL_RETRY_SEC.
+        """
+        capture = settings.capture_hotkey()
+        quiet = settings.quiet_hotkey()
+        suppress_prtscr = settings.suppress_prtscr()
+
+        self._heartbeat_hook = None
+        errors = []
+
+        def install_heartbeat():
+            self._heartbeat_hook = keyboard.hook(self.heartbeat)
+
+        plan = [("heartbeat", install_heartbeat)]
+        for combo, suppress in hooks_for(capture, suppress_prtscr):
+            plan.append((f"захват {combo}",
+                         lambda c=combo, s=suppress: self._install(
+                             c, s, self._counting("capture", self.triggered.emit))))
+        for combo, suppress in quiet_hooks_for(quiet):
+            plan.append((f"тихий {combo}",
+                         lambda c=combo, s=suppress: self._install(
+                             c, s, self._counting("quiet", self.quiet.emit))))
+
+        try:
+            keyboard.unhook_all()  # старые обработчики снимаем один раз
+        except Exception as exc:  # noqa: BLE001 — любое исключение библиотеки
+            errors.append(f"unhook_all: {exc!r}")
+
+        for title, install in plan:
+            try:
+                install()
+            except Exception as exc:  # noqa: BLE001 — любое исключение библиотеки
+                errors.append(f"{title}: {exc!r}")
+
+        self._last_event = _now()  # тишину считаем от установки, а не от старта
+        log_event(f"хуки установлены ({reason}): захват={capture}, тихий={quiet}, "
+                  f"перехват PrtScr={'вкл' if suppress_prtscr else 'выкл'}, "
+                  f"событий={self._events}")
+        for error in errors:
+            log_event(f"ошибка установки хука — {error}; повтор через "
+                      f"{INSTALL_RETRY_SEC:.0f} с")
+        if errors:
+            QTimer.singleShot(int(INSTALL_RETRY_SEC * 1000),
+                              lambda: self._install_all("повтор после ошибки"))
 
     def _install(self, combo, suppress, action):
         """Своё сочетание — add_hotkey, любое с PrtScr — низкоуровневый хук.
@@ -262,13 +440,21 @@ class HotkeyListener(QObject):
         Имя «print screen» в таблицах keyboard раскрывается ещё и в scan 55
         (NumPad-*), поэтому сочетания с PrtScr ловим своим хуком и сверяем
         scan-код с модификаторами.
+
+        Своё сочетание ставим без подавления: в keyboard suppress на
+        сочетании переводит модификаторы в состояние pending — физическое
+        нажатие Shift/Alt до приложений не доходит, а на отпускании keyboard
+        досылает вставленное нажатие (transition_table + press в
+        direct_callback). Отсюда залипающий Shift и LLKHF_INJECTED в чужом
+        логе хуков. Подавление остаётся только у PrtScr — там работает наш
+        хук, который всё лишнее пропускает как есть.
         """
         if PRTSCR_COMBO in combo.split("+"):
             keyboard.hook(
                 lambda event: self._on_prtscr_event(event, combo, action),
                 suppress=suppress)
         else:
-            keyboard.add_hotkey(combo, action, suppress=suppress)
+            keyboard.add_hotkey(combo, action, suppress=False)
 
     def _on_prtscr_event(self, event, combo, action):
         """Всё пропускаем; PrtScr с модификаторами своего сочетания — запуск."""
@@ -278,8 +464,135 @@ class HotkeyListener(QObject):
         action()
         return False  # при suppress=True системный снимок не открывается
 
+    # --- heartbeat: колбэк на каждое событие клавиатуры ---
+
+    def heartbeat(self, event=None):
+        """Минимум работы в колбэке: счётчик и метка времени.
+
+        Колбэк живёт в потоке хука; парсинг, файлы и Qt-сигналы здесь
+        недопустимы — задержка сверх LowLevelHooksTimeout заставляет Windows
+        молча снять WH_KEYBOARD_LL (event не используется, параметр нужен
+        для keyboard.hook).
+        """
+        self._events += 1
+        self._last_event = _now()
+
+    def events_seen(self):
+        """Сколько событий видел хук с момента установки (для лога)."""
+        return self._events
+
+    def _counting(self, kind, emit):
+        """Действие хука: счётчик срабатываний для лога плюс сигнал в главный поток.
+
+        Колбэк приходит из потока хука — здесь только инкремент и emit;
+        сигнал подключён QueuedConnection, работа идёт в GUI-потоке.
+        """
+        def fire():
+            self._triggers[kind] = self._triggers.get(kind, 0) + 1
+            emit()
+        return fire
+
+    def silence_sec(self, now=None):
+        """Сколько секунд хук молчит."""
+        return (now if now is not None else _now()) - self._last_event
+
+    # --- watchdog: жив ли хук ---
+
+    def check_watchdog(self, now=None, idle_sec=None):
+        """Один тик сторожа: молчание при активном пользователе — переустановка.
+
+        Аргументы now/idle_sec — для тестов; в работе берутся монотонные часы
+        и GetLastInputInfo.
+        """
+        now = _now() if now is None else now
+        idle = system_idle_seconds() if idle_sec is None else idle_sec
+        if self._heartbeat_hook is None:
+            # хук событий не встал — сторож без датчика: ставим хуки заново
+            log_event("heartbeat не установлен — ставлю хуки заново")
+            self._install_all("нет heartbeat")
+            return
+        if listener_thread_dead():
+            # поток-насос keyboard уже умер: хук снят вместе с ним, ждать
+            # 60 с тишины незачем
+            self.reinstall("поток слушателя keyboard не работает")
+            return
+        reason = watchdog_reason(now, self._last_event, self._last_reinstall, idle)
+        if reason:
+            self.reinstall(reason)
+            return
+        self._log_heartbeat(now, idle)
+
+    def _log_heartbeat(self, now, idle_sec):
+        """Строка «хук жив» в лог не чаще раза в HEARTBEAT_LOG_SEC."""
+        if now - self._last_log < HEARTBEAT_LOG_SEC:
+            return
+        self._last_log = now
+        log_event(f"heartbeat: событий={self._events}, "
+                  f"тишина={self.silence_sec(now):.0f} с, "
+                  f"последний ввод в системе={idle_sec:.0f} с назад, "
+                  f"сработаний: захват={self._triggers.get('capture', 0)}, "
+                  f"тихий={self._triggers.get('quiet', 0)}")
+
+    def reinstall(self, reason):
+        """Переставить хуки с нуля: свежий OS-хук + обработчики."""
+        self._last_reinstall = _now()
+        log_event(f"переустановка хуков: {reason}")
+        self._restart_listener()
+        self._install_all(f"watchdog: {reason}")
+
+    def _restart_listener(self):
+        """Заставить keyboard поставить свежий SetWindowsHookEx.
+
+        Windows снимает WH_KEYBOARD_LL молча, а у keyboard остаётся живой
+        поток-насос: обработчики пересоздаются, OS-хук — нет. Публичного
+        способа перерегистрировать хук у библиотеки нет (unhook_all чистит
+        только python-обработчики), поэтому останавливаем поток-насос и
+        снимаем флаг listening: следующий hook() поднимет новый поток со
+        своим SetWindowsHookEx. Библиотеку не патчим — трогаем её состояние.
+        """
+        listener = getattr(keyboard, "_listener", None)
+        thread = getattr(listener, "listening_thread", None) if listener else None
+        if listener is None or not getattr(thread, "native_id", None):
+            return  # слушатель ещё не поднят: hook() поднимет его сам
+        listener.listening = False
+        self._stop_listener_thread(thread)
+        if thread.is_alive():
+            # второй живой хук дал бы двойные события — лучше остаться с
+            # прежним, но с записью в логе
+            listener.listening = True
+            log_event("поток слушателя не завершился за 2 с — хуки ставлю поверх старых")
+
+    @staticmethod
+    def _stop_listener_thread(thread):
+        """Остановить поток-насос keyboard и дождаться его выхода.
+
+        Штатный сигнал — SystemExit в поток (PyThreadState_SetAsyncExc) плюс
+        WM_NULL, чтобы разбудить GetMessage: поток умирает на ближайшей
+        инструкции, и Windows снимает хук вместе с потоком. Штатный для
+        keyboard WM_QUIT оставлен запасным: в 0.13.5 цикл написан наоборот
+        (while not GetMessage), поэтому на WM_QUIT тело цикла вызывается
+        с нулевым указателем и поток падает AV-исключением — хук при этом
+        снимается, но в лог попадает трейсбек, поэтому это только фолбэк.
+        """
+        user32 = ctypes.windll.user32
+        try:
+            ctypes.pythonapi.PyThreadState_SetAsyncExc(
+                ctypes.c_ulong(thread.ident), ctypes.py_object(SystemExit))
+            user32.PostThreadMessageW(thread.native_id, WM_NULL, 0, 0)
+        except (AttributeError, OSError):
+            pass  # ниже подстрахует WM_QUIT
+        thread.join(timeout=1.0)
+        if thread.is_alive():
+            try:
+                user32.PostThreadMessageW(thread.native_id, WM_QUIT, 0, 0)
+            except (AttributeError, OSError):
+                pass
+            thread.join(timeout=1.0)
+
     def stop(self):
+        self._watchdog.stop()
         keyboard.unhook_all()
+        log_event("хуки сняты (выход)")
 
 
 _listener = None
