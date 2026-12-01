@@ -16,6 +16,10 @@ _STROKE = {
     "save": '<path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 19h16"/>',
     "folder": '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5'
               'a2 2 0 0 1-2-2z"/>',
+    # «Открыть файл» : лист с загнутым углом и стрелкой наружу
+    "open_file": '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/>'
+                 '<path d="M14 3v5h5"/><path d="M9 13.5h4.5"/>'
+                 '<path d="M11.5 11.5l2.5 2-2.5 2"/>',
     "resize": '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/>'
               '<path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>',
     "pin": '<path d="M9.5 3.5h5l-.9 5.6 2.9 2.9v2H7.5v-2l2.9-2.9-.9-5.6z"/>'
@@ -50,7 +54,7 @@ _STROKE = {
     # рамка (8) — пунктирный прямоугольник
     "frame": '<rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="4 3"/>'
              '<path d="M4 9V4a0 0 0 0 1 0 0h5"/>',
-    # кнопки шапки пин-окна (− ▢ ✕ как у Windows)
+    # кнопки шапки пин-окна (17.10: − ▢ ✕ как у Windows)
     "min": '<path d="M5 12h14"/>',
     "max": '<rect x="5" y="5" width="14" height="14" rx="2"/>',
     "restore": '<rect x="8" y="8" width="12" height="12" rx="2"/>'

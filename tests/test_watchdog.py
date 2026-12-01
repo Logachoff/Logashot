@@ -200,6 +200,16 @@ def test_install_log_has_real_values(portable_settings, mocked_keyboard, log_fil
     assert "хуки установлены (смена настроек)" in text
 
 
+def _tap_combo(matcher, mod_scan=56, key_scan=44):
+    """Один физический нажим сочетания через матчер (модификатор + клавиша)."""
+    event = hotkey.keyboard.KeyboardEvent
+    kinds = hotkey.keyboard
+    matcher(event(kinds.KEY_DOWN, mod_scan, "mod"))
+    matcher(event(kinds.KEY_DOWN, key_scan, "key"))
+    matcher(event(kinds.KEY_UP, key_scan, "key"))
+    matcher(event(kinds.KEY_UP, mod_scan, "mod"))
+
+
 def test_trigger_counter_visible_in_heartbeat_log(portable_settings, mocked_keyboard,
                                                   log_file, monkeypatch):
     """Счётчик срабатываний в логе: по нему пользователь проверяет, что хоткей
@@ -211,9 +221,11 @@ def test_trigger_counter_visible_in_heartbeat_log(portable_settings, mocked_keyb
     listener.triggered.connect(lambda: fired.append(True))
     listener.reload()
 
-    action = mocked_keyboard["hotkeys"][0][1]  # колбэк, который дёргает хук
-    action()
-    action()
+    # действие дёргает свой матчер: два нажима — два срабатывания
+    matcher = next(cb for cb, _ in mocked_keyboard["hooks"]
+                   if isinstance(cb, hotkey._ComboHook))
+    _tap_combo(matcher)
+    _tap_combo(matcher)
     listener.check_watchdog(idle_sec=0.0)
 
     assert len(fired) == 2  # сигнал в главный поток дошёл
@@ -221,10 +233,11 @@ def test_trigger_counter_visible_in_heartbeat_log(portable_settings, mocked_keyb
     assert "сработаний: захват=2" in text
 
 
-# --- подавление: своё сочетание не подавляем (залипающий Shift) ---
+# --- подавление: точное, только финальная клавиша ---
 
-def test_own_combo_installed_without_suppress(portable_settings, mocked_keyboard, log_file):
-    """Своё сочетание — add_hotkey без suppress; подавление только у PrtScr.
+def test_own_combo_uses_precise_matcher(portable_settings, mocked_keyboard, log_file):
+    """Своё сочетание — свой матчер: гасит финальную клавишу, модификаторы
+    проходят сквозь. Библиотечный suppress (add_hotkey) не используется.
 
     suppress на сочетании у keyboard блокирует физическое нажатие
     модификаторов и досылает вставленное нажатие на отпускании — отсюда
@@ -235,9 +248,10 @@ def test_own_combo_installed_without_suppress(portable_settings, mocked_keyboard
 
     hotkey.HotkeyListener().reload()
 
-    assert [(combo, suppress) for combo, _, suppress in mocked_keyboard["hotkeys"]] == [
-        ("alt+z", False),
-        ("shift+v", False),
-    ]
-    suppressed_hooks = [suppress for _, suppress in mocked_keyboard["hooks"] if suppress]
-    assert suppressed_hooks == [True]  # системный снимок по PrtScr подавляется
+    matchers = [cb for cb, _ in mocked_keyboard["hooks"]
+                if isinstance(cb, hotkey._ComboHook)]
+    assert [m.combo for m in matchers] == ["alt+z", "shift+v"]
+    assert mocked_keyboard["hotkeys"] == []  # add_hotkey больше не используется
+    # подавление у матчеров включено (иначе хук не гасит), у heartbeat — нет
+    suppress_flags = [suppress for _, suppress in mocked_keyboard["hooks"]]
+    assert suppress_flags.count(True) == 3  # два матчера + перехват PrtScr

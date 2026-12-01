@@ -4,52 +4,52 @@
 <context>
     <name>about</name>
     <message>
-        <location filename="../src/about.py" line="44" />
+        <location filename="../src/about.py" line="49" />
         <source>Проверить обновления</source>
         <translation>Проверить обновления</translation>
     </message>
     <message>
-        <location filename="../src/about.py" line="48" />
+        <location filename="../src/about.py" line="53" />
         <source>Проверяю…</source>
         <translation>Проверяю…</translation>
     </message>
     <message>
-        <location filename="../src/about.py" line="53" />
-        <source>Доступна версия</source>
-        <translation>Доступна версия</translation>
+        <location filename="../src/about.py" line="70" />
+        <source>Доступна v{version} · проверено {moment}</source>
+        <translation>Доступна v{version} · проверено {moment}</translation>
     </message>
     <message>
-        <location filename="../src/about.py" line="58" />
-        <source>У вас актуальная версия · на GitHub: v{version}</source>
-        <translation>У вас актуальная версия · на GitHub: v{version}</translation>
+        <location filename="../src/about.py" line="74" />
+        <source>Проверено {moment} · на GitHub: v{version} · у вас актуальная</source>
+        <translation>Проверено {moment} · на GitHub: v{version} · у вас актуальная</translation>
     </message>
     <message>
-        <location filename="../src/about.py" line="64" />
-        <source>Не удалось проверить — нет связи или GitHub недоступен</source>
-        <translation>Не удалось проверить — нет связи или GitHub недоступен</translation>
+        <location filename="../src/about.py" line="78" />
+        <source>Проверка не удалась · {moment}</source>
+        <translation>Проверка не удалась · {moment}</translation>
     </message>
     <message>
-        <location filename="../src/about.py" line="69" />
+        <location filename="../src/about.py" line="83" />
         <source>Скачать</source>
         <translation>Скачать</translation>
     </message>
     <message>
-        <location filename="../src/about.py" line="95" />
+        <location filename="../src/about.py" line="109" />
         <source>О программе</source>
         <translation>О программе</translation>
     </message>
     <message>
-        <location filename="../src/about.py" line="112" />
+        <location filename="../src/about.py" line="126" />
         <source>Закрыть</source>
         <translation>Закрыть</translation>
     </message>
     <message>
-        <location filename="../src/about.py" line="134" />
+        <location filename="../src/about.py" line="148" />
         <source>версия {version}</source>
         <translation>версия {version}</translation>
     </message>
     <message>
-        <location filename="../src/about.py" line="142" />
+        <location filename="../src/about.py" line="156" />
         <source>Автор: {author}</source>
         <translation>Автор: {author}</translation>
     </message>
@@ -57,87 +57,107 @@
 <context>
     <name>canvas</name>
     <message>
-        <location filename="../src/canvas.py" line="856" />
+        <location filename="../src/canvas.py" line="860" />
         <source>Текст аннотации</source>
         <translation>Текст аннотации</translation>
     </message>
     <message>
-        <location filename="../src/canvas.py" line="1066" />
+        <location filename="../src/canvas.py" line="1072" />
         <source>OCR недоступен: {reason}</source>
         <translation>OCR недоступен: {reason}</translation>
     </message>
     <message>
-        <location filename="../src/canvas.py" line="1106" />
+        <location filename="../src/canvas.py" line="1112" />
         <source>Горячая клавиша: {label}. Если не срабатывает — проверь конфликт с другими программами</source>
         <translation>Горячая клавиша: {label}. Если не срабатывает — проверь конфликт с другими программами</translation>
     </message>
     <message>
-        <location filename="../src/canvas.py" line="1121" />
+        <location filename="../src/canvas.py" line="1127" />
         <source>PrtScr перехвачен — стандартный снимок Windows открываться не будет</source>
         <translation>PrtScr перехвачен — стандартный снимок Windows открываться не будет</translation>
     </message>
     <message>
-        <location filename="../src/canvas.py" line="1125" />
+        <location filename="../src/canvas.py" line="1131" />
         <source>PrtScr у Windows — стандартный снимок остаётся за системой</source>
         <translation>PrtScr у Windows — стандартный снимок остаётся за системой</translation>
     </message>
     <message>
-        <location filename="../src/canvas.py" line="1190" />
+        <location filename="../src/canvas.py" line="1200" />
         <source>Сохранено в Рисунки · Скопировано</source>
         <translation>Сохранено в Рисунки · Скопировано</translation>
     </message>
     <message>
-        <location filename="../src/canvas.py" line="1194" />
+        <location filename="../src/canvas.py" line="1204" />
         <source>Файл не сохранился, но кадр в буфере</source>
         <translation>Файл не сохранился, но кадр в буфере</translation>
     </message>
     <message>
-        <location filename="../src/canvas.py" line="1210" />
+        <location filename="../src/canvas.py" line="1220" />
         <source>Скопировано в буфер</source>
         <translation>Скопировано в буфер</translation>
     </message>
     <message>
-        <location filename="../src/canvas.py" line="1226" />
+        <location filename="../src/canvas.py" line="1238" />
         <source>Сохранить скриншот</source>
         <translation>Сохранить скриншот</translation>
     </message>
     <message>
-        <location filename="../src/canvas.py" line="1233" />
+        <location filename="../src/canvas.py" line="1246" />
         <source>Файл не сохранился — проверьте доступ к папке</source>
         <translation>Файл не сохранился — проверьте доступ к папке</translation>
     </message>
     <message>
-        <location filename="../src/canvas.py" line="1238" />
+        <location filename="../src/canvas.py" line="1252" />
         <source>Скриншот сохранён — открываю папку</source>
         <translation>Скриншот сохранён — открываю папку</translation>
     </message>
     <message>
-        <location filename="../src/canvas.py" line="1241" />
+        <location filename="../src/canvas.py" line="1255" />
         <source>Сохранён в {folder}, но папку не открыл</source>
         <translation>Сохранён в {folder}, но папку не открыл</translation>
     </message>
     <message>
-        <location filename="../src/canvas.py" line="1254" />
+        <location filename="../src/canvas.py" line="1286" />
+        <source>Сначала сохраните — Enter</source>
+        <translation>Сначала сохраните — Enter</translation>
+    </message>
+    <message>
+        <location filename="../src/canvas.py" line="1292" />
+        <source>Файл не найден — сохраните заново</source>
+        <translation>Файл не найден — сохраните заново</translation>
+    </message>
+    <message>
+        <location filename="../src/canvas.py" line="1298" />
+        <source>Не удалось открыть файл — {reason}</source>
+        <translation>Не удалось открыть файл — {reason}</translation>
+    </message>
+    <message>
+        <location filename="../src/canvas.py" line="1302" />
+        <source>Открываю файл</source>
+        <translation>Открываю файл</translation>
+    </message>
+    <message>
+        <location filename="../src/canvas.py" line="1313" />
         <source>Не удалось открыть папку — {reason}</source>
         <translation>Не удалось открыть папку — {reason}</translation>
     </message>
     <message>
-        <location filename="../src/canvas.py" line="1258" />
+        <location filename="../src/canvas.py" line="1317" />
         <source>Открываю папку со скриншотами</source>
         <translation>Открываю папку со скриншотами</translation>
     </message>
     <message>
-        <location filename="../src/canvas.py" line="1282" />
+        <location filename="../src/canvas.py" line="1341" />
         <source>Файл не сохранился — проверьте доступ к диску</source>
         <translation>Файл не сохранился — проверьте доступ к диску</translation>
     </message>
     <message>
-        <location filename="../src/canvas.py" line="1290" />
+        <location filename="../src/canvas.py" line="1349" />
         <source>Не нашли почтовый клиент — кадр уже в буфере</source>
         <translation>Не нашли почтовый клиент — кадр уже в буфере</translation>
     </message>
     <message>
-        <location filename="../src/canvas.py" line="1293" />
+        <location filename="../src/canvas.py" line="1352" />
         <source>Письмо открыто в почте</source>
         <translation>Письмо открыто в почте</translation>
     </message>
@@ -245,229 +265,239 @@
 <context>
     <name>panel</name>
     <message>
-        <location filename="../src/panel.py" line="225" />
+        <location filename="../src/panel.py" line="238" />
         <source>Скопировать в буфер — Ctrl+C</source>
         <translation>Скопировать в буфер — Ctrl+C</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="227" />
+        <location filename="../src/panel.py" line="240" />
         <source>Сохранить копию в папку — Ctrl+S</source>
         <translation>Сохранить копию в папку — Ctrl+S</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="228" />
+        <location filename="../src/panel.py" line="241" />
         <source>Выбор — двигать и править объекты · клавиша V</source>
         <translation>Выбор — двигать и править объекты · клавиша V</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="229" />
+        <location filename="../src/panel.py" line="242" />
         <source>Стрелка — нажми и потяни · клавиша 1</source>
         <translation>Стрелка — нажми и потяни · клавиша 1</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="230" />
+        <location filename="../src/panel.py" line="243" />
         <source>Текст — клик и печатай · клавиша 2</source>
         <translation>Текст — клик и печатай · клавиша 2</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="231" />
+        <location filename="../src/panel.py" line="244" />
         <source>Замазать чувствительное — мозаика, не чёрный квадрат · клавиша 3</source>
         <translation>Замазать чувствительное — мозаика, не чёрный квадрат · клавиша 3</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="232" />
+        <location filename="../src/panel.py" line="245" />
         <source>Маркер — обведи, как в Paint · клавиша 6</source>
         <translation>Маркер — обведи, как в Paint · клавиша 6</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="233" />
+        <location filename="../src/panel.py" line="246" />
         <source>Выделение области — подсвети текстовый кусок · клавиша 7</source>
         <translation>Выделение области — подсвети текстовый кусок · клавиша 7</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="234" />
+        <location filename="../src/panel.py" line="247" />
         <source>Рамка — обведи прямоугольником, цвет как у аннотаций · клавиша 8</source>
         <translation>Рамка — обведи прямоугольником, цвет как у аннотаций · клавиша 8</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="235" />
+        <location filename="../src/panel.py" line="248" />
         <source>OCR — выдели текст, он попадёт в буфер (локально, без облака) · клавиша 5</source>
         <translation>OCR — выдели текст, он попадёт в буфер (локально, без облака) · клавиша 5</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="236" />
+        <location filename="../src/panel.py" line="249" />
         <source>Номер шага — клик · клавиша 4</source>
         <translation>Номер шага — клик · клавиша 4</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="237" />
+        <location filename="../src/panel.py" line="250" />
         <source>Цвет аннотаций</source>
         <translation>Цвет аннотаций</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="238" />
+        <location filename="../src/panel.py" line="251" />
         <source>Отменить — Ctrl+Z</source>
         <translation>Отменить — Ctrl+Z</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="240" />
+        <location filename="../src/panel.py" line="253" />
         <source>Открыть папку со скриншотами — Ctrl+O</source>
         <translation>Открыть папку со скриншотами — Ctrl+O</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="241" />
+        <location filename="../src/panel.py" line="254" />
+        <source>Открыть сохранённый файл</source>
+        <translation>Открыть сохранённый файл</translation>
+    </message>
+    <message>
+        <location filename="../src/panel.py" line="255" />
         <source>Выслать по почте — Ctrl+M</source>
         <translation>Выслать по почте — Ctrl+M</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="242" />
+        <location filename="../src/panel.py" line="256" />
         <source>Масштаб файла</source>
         <translation>Масштаб файла</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="243" />
+        <location filename="../src/panel.py" line="257" />
         <source>Закрепить поверх окон — скриншот подождёт рядом</source>
         <translation>Закрепить поверх окон — скриншот подождёт рядом</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="245" />
+        <location filename="../src/panel.py" line="259" />
         <source>Настройки</source>
         <translation>Настройки</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="246" />
+        <location filename="../src/panel.py" line="260" />
         <source>Отменить — Esc</source>
         <translation>Отменить — Esc</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="248" />
+        <location filename="../src/panel.py" line="262" />
         <source>LogaShot · О программе</source>
         <translation>LogaShot · О программе</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="337" />
+        <location filename="../src/panel.py" line="351" />
         <source>Снять с пина — вернуться к захвату</source>
         <translation>Снять с пина — вернуться к захвату</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="376" />
+        <location filename="../src/panel.py" line="390" />
         <source>100% — исходный</source>
         <translation>100% — исходный</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="377" />
+        <location filename="../src/panel.py" line="391" />
         <source>75% — для переписки</source>
         <translation>75% — для переписки</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="378" />
+        <location filename="../src/panel.py" line="392" />
         <source>50% — для чатов</source>
         <translation>50% — для чатов</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="395" />
+        <location filename="../src/panel.py" line="409" />
         <source>МАСШТАБ ФАЙЛА</source>
         <translation>МАСШТАБ ФАЙЛА</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="449" />
+        <location filename="../src/panel.py" line="463" />
         <source>Красный — ошибка</source>
         <translation>Красный — ошибка</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="450" />
+        <location filename="../src/panel.py" line="464" />
         <source>Жёлтый — обрати внимание</source>
         <translation>Жёлтый — обрати внимание</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="451" />
+        <location filename="../src/panel.py" line="465" />
         <source>Синий — нейтрально</source>
         <translation>Синий — нейтрально</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="463" />
+        <location filename="../src/panel.py" line="477" />
         <source>ЦВЕТ</source>
         <translation>ЦВЕТ</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="493" />
+        <location filename="../src/panel.py" line="507" />
         <source>Цвет объекта</source>
         <translation>Цвет объекта</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="558" />
+        <location filename="../src/panel.py" line="572" />
         <source>Нажми, затем — новое сочетание</source>
         <translation>Нажми, затем — новое сочетание</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="581" />
+        <location filename="../src/panel.py" line="595" />
         <source>Жду нажатия…</source>
         <translation>Жду нажатия…</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="662" />
+        <location filename="../src/panel.py" line="676" />
         <source>Сразу — панель после выделения</source>
         <translation>Сразу — панель после выделения</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="663" />
+        <location filename="../src/panel.py" line="677" />
         <source>По Ctrl — пока держишь клавишу</source>
         <translation>По Ctrl — пока держишь клавишу</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="680" />
+        <location filename="../src/panel.py" line="694" />
         <source>НАСТРОЙКИ</source>
         <translation>НАСТРОЙКИ</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="695" />
+        <location filename="../src/panel.py" line="709" />
         <source>Полоска-визитка</source>
         <translation>Полоска-визитка</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="699" />
+        <location filename="../src/panel.py" line="713" />
         <source>«Снято в LogaShot» в углу кадра — свободно отключается</source>
         <translation>«Снято в LogaShot» в углу кадра — свободно отключается</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="708" />
+        <location filename="../src/panel.py" line="722" />
         <source>Горячая клавиша</source>
         <translation>Горячая клавиша</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="721" />
+        <location filename="../src/panel.py" line="735" />
         <source>Тихий скриншот всех экранов</source>
         <translation>Тихий скриншот всех экранов</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="734" />
+        <location filename="../src/panel.py" line="748" />
         <source>Перехватывать PrtScr у Windows</source>
         <translation>Перехватывать PrtScr у Windows</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="738" />
+        <location filename="../src/panel.py" line="752" />
         <source>Когда включено, стандартный снимок Windows не откроется</source>
         <translation>Когда включено, стандартный снимок Windows не откроется</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="748" />
+        <location filename="../src/panel.py" line="762" />
         <source>Запускать вместе с Windows</source>
         <translation>Запускать вместе с Windows</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="752" />
+        <location filename="../src/panel.py" line="766" />
         <source>LogaShot будет в трее сразу после входа в Windows</source>
         <translation>LogaShot будет в трее сразу после входа в Windows</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="767" />
+        <location filename="../src/panel.py" line="781" />
         <source>Занято тихим скриншотом — выбери другое</source>
         <translation>Занято тихим скриншотом — выбери другое</translation>
     </message>
     <message>
-        <location filename="../src/panel.py" line="777" />
+        <location filename="../src/panel.py" line="791" />
         <source>Занято захватом — выбери другое сочетание</source>
         <translation>Занято захватом — выбери другое сочетание</translation>
+    </message>
+    <message>
+        <location filename="../src/panel.py" line="871" />
+        <source>Формат файла</source>
+        <translation>Формат файла</translation>
     </message>
 </context>
 <context>
@@ -491,32 +521,32 @@
 <context>
     <name>quiet</name>
     <message>
-        <location filename="../src/quiet.py" line="31" />
+        <location filename="../src/quiet.py" line="32" />
         <source>Файл не сохранился — проверьте доступ к папке</source>
         <translation>Файл не сохранился — проверьте доступ к папке</translation>
     </message>
     <message>
-        <location filename="../src/quiet.py" line="53" />
+        <location filename="../src/quiet.py" line="55" />
         <source>экран</source>
         <translation>экран</translation>
     </message>
     <message>
-        <location filename="../src/quiet.py" line="55" />
+        <location filename="../src/quiet.py" line="57" />
         <source>экрана</source>
         <translation>экрана</translation>
     </message>
     <message>
-        <location filename="../src/quiet.py" line="56" />
+        <location filename="../src/quiet.py" line="58" />
         <source>экранов</source>
         <translation>экранов</translation>
     </message>
     <message>
-        <location filename="../src/quiet.py" line="62" />
+        <location filename="../src/quiet.py" line="64" />
         <source>Сохранено</source>
         <translation>Сохранено</translation>
     </message>
     <message>
-        <location filename="../src/quiet.py" line="63" />
+        <location filename="../src/quiet.py" line="65" />
         <source>Сохранено: {count} {word}</source>
         <translation>Сохранено: {count} {word}</translation>
     </message>

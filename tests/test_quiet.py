@@ -38,6 +38,23 @@ def app():
     return QApplication.instance() or QApplication([])
 
 
+@pytest.fixture(autouse=True)
+def portable_settings(tmp_path, monkeypatch):
+    """Настройки в tmp (портативный режим) — как в test_updates.
+
+    Формат файла читается из настроек: без изоляции тесты зависели бы от
+    выбора формата в реестре (storage/format=jpg) и падали, ожидая .png.
+    """
+    monkeypatch.setattr(s, "_app_dir", lambda: tmp_path)
+    (tmp_path / "portable").touch()
+    s.reset_store()
+    # страховка: читаем именно временный settings.ini, а не реестр машины
+    ini = Path(s.get_settings().fileName())
+    assert (ini.parent, ini.name) == (tmp_path, "settings.ini")
+    yield tmp_path
+    s.reset_store()
+
+
 @pytest.fixture
 def portable(tmp_path, monkeypatch):
     monkeypatch.setattr(s, "_app_dir", lambda: tmp_path)

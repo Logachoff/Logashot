@@ -13,9 +13,11 @@ TRANSLATIONS = {
     # --- about ---
     "Проверить обновления": "Check for updates",
     "Проверяю…": "Checking…",
-    "Доступна версия": "Version available",
-    "У вас актуальная версия · на GitHub: v{version}":
-        "You have the latest version · on GitHub: v{version}",
+    "Проверено {moment} · на GitHub: v{version} · у вас актуальная":
+        "Checked {moment} · on GitHub: v{version} · you have the latest",
+    "Доступна v{version} · проверено {moment}":
+        "v{version} is available · checked {moment}",
+    "Проверка не удалась · {moment}": "Check failed · {moment}",
     "Не удалось проверить — нет связи или GitHub недоступен":
         "Couldn't check — no connection or GitHub is unreachable",
     "Скачать": "Download",
@@ -51,6 +53,10 @@ TRANSLATIONS = {
     "Не нашли почтовый клиент — кадр уже в буфере":
         "No mail client found — the shot is in the clipboard",
     "Письмо открыто в почте": "The email is open in your mail app",
+    "Сначала сохраните — Enter": "Save it first — Enter",
+    "Файл не найден — сохраните заново": "The file is missing — save it again",
+    "Не удалось открыть файл — {reason}": "Couldn't open the file — {reason}",
+    "Открываю файл": "Opening the file",
 
     # --- firstrun ---
     "LogaShot — как это работает": "LogaShot — how it works",
@@ -116,6 +122,8 @@ TRANSLATIONS = {
     "Цвет аннотаций": "Annotation color",
     "Отменить — Ctrl+Z": "Undo — Ctrl+Z",
     "Открыть папку со скриншотами — Ctrl+O": "Open the screenshots folder — Ctrl+O",
+    "Открыть сохранённый файл": "Open the saved file",
+    "Формат файла": "File format",
     "Выслать по почте — Ctrl+M": "Send by email — Ctrl+M",
     "Масштаб файла": "File scale",
     "Закрепить поверх окон — скриншот подождёт рядом":

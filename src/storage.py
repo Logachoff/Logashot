@@ -1,8 +1,8 @@
-"""Чистое ядро сохранения скриншотов — без Qt, тестируется без UI.
+"""Чистое ядро сохранения скриншотов — без Qt, под P0-тесты.
 
 - маска имени файла: LogaShot_ГГГГ-ММ-ДД_чч-мм-сс_счётчик.png;
 - счётчик без коллизий: два сохранения в одну секунду не затирают друг друга
-  (Ctrl+S после Enter — файл №2 рядом);
+  (Ctrl+S после Enter — файл №2 рядом, );
 - суффикс монитора «_мон<N>» для тихого захвата всех экранов: файлы
   одного захвата различаются только им, счётчик у них общий;
 - пресеты масштаба 100/75/50 применяются к сохраняемому файлу.
@@ -19,6 +19,18 @@ SHOTS_SUBDIR = Path("Pictures") / "LogaShot"  # папка сохранения 
 SCALE_PRESETS = (100, 75, 50)  # пресеты масштаба файла
 _COUNTER_W = 3  # ширина счётчика в имени файла (001, 002, …)
 MONITOR_SUFFIX = "_мон"  # суффикс монитора в тихом захвате всех экранов
+# Форматы файла: расширение → имя формата для QImage/QPixmap.save
+IMAGE_FORMATS = {"png": "PNG", "jpg": "JPG"}
+
+
+def ext_for(fmt):
+    """Расширение файла для формата: «jpg» → «jpg», всё прочее → «png»."""
+    return fmt if fmt in IMAGE_FORMATS else "png"
+
+
+def writer_for(fmt):
+    """Имя формата для QPixmap.save/QImage.save: «jpg» → «JPG», иначе «PNG»."""
+    return IMAGE_FORMATS.get(fmt, "PNG")
 
 
 def open_shots_folder(folder: Path):
@@ -37,6 +49,21 @@ def open_shots_folder(folder: Path):
         raise OSError(f"не удалось открыть папку {folder}: {exc}") from exc
 
 
+def open_shot_file(path):
+    """Открыть файл скриншота в программе просмотра по умолчанию.
+
+    Тот же механизм, что у open_shots_folder (os.startfile). Отсутствие файла
+    и сбой просмотрщика — OSError: вызывающий показывает тост, захват живёт.
+    """
+    path = Path(path)
+    if not path.is_file():
+        raise OSError(f"файл не найден: {path}")
+    try:
+        os.startfile(str(path))
+    except OSError as exc:
+        raise OSError(f"не удалось открыть файл {path}: {exc}") from exc
+
+
 def shot_dir(home: Path) -> Path:
     """Папка сохранения: <домашняя>/Pictures/LogaShot."""
     return home / SHOTS_SUBDIR
@@ -47,26 +74,87 @@ def stem_for(moment: datetime) -> str:
     return moment.strftime("LogaShot_%Y-%m-%d_%H-%M-%S")
 
 
-def file_name(moment: datetime, counter: int, monitor: int | None = None) -> str:
-    """Имя файла по маске: основа + счётчик с ведущими нулями + .png.
+def file_name(moment: datetime, counter: int, monitor: int | None = None,
+              ext: str = "png") -> str:
+    """Имя файла по маске: основа + счётчик с ведущими нулями + расширение.
 
     monitor (1..N) добавляет перед расширением суффикс «_мон<N>» — так
     тихий захват всех экранов даёт по файлу на монитор.
+    ext — расширение/формат файла: png по умолчанию, jpg по настройке.
     """
     if counter < 1:
         raise ValueError(f"счётчик начинается с 1, получено {counter}")
+    if ext not in IMAGE_FORMATS:
+        raise ValueError(f"неизвестный формат файла: {ext}")
     name = f"{stem_for(moment)}_{counter:0{_COUNTER_W}d}"
     if monitor is not None:
         name += f"{MONITOR_SUFFIX}{monitor}"
-    return name + ".png"
+    return f"{name}.{ext}"
 
 
 def _counter_in(name, prefix):
-    """Счётчик из имени по маске (с суффиксом монитора или без); None — чужое."""
-    if not name.startswith(prefix) or not name.endswith(".png"):
+    """Счётчик из имени по маске (с суффиксом монитора или без); None — чужое.
+
+    Расширения считаем оба, png и jpg: иначе jpg-файл не занимает номер и
+    png с тем же номером в ту же секунду затирает его.
+    """
+    if not name.startswith(prefix):
         return None
-    number = name[len(prefix):-len(".png")].split(MONITOR_SUFFIX)[0]
-    return int(number) if number.isdigit() else None
+    for ext in IMAGE_FORMATS:
+        suffix = f".{ext}"
+        if name.endswith(suffix):
+            number = name[len(prefix):-len(suffix)].split(MONITOR_SUFFIX)[0]
+            return int(number) if number.isdigit() else None
+    return None
+
+
+def is_shot_file(name):
+    """Наш ли это скриншот: LogaShot_ГГГГ-ММ-ДД_чч-мм-сс_<счётчик>[_монN].png|jpg.
+
+    Чужие файлы в папке сохранения (скопированные картинки, заметки) не
+    считаются: кнопка «Открыть файл» открывает только скриншоты LogaShot.
+    """
+    if not name.startswith("LogaShot_"):
+        return False
+    body = None
+    for ext in IMAGE_FORMATS:
+        suffix = f".{ext}"
+        if name.endswith(suffix):
+            body = name[:-len(suffix)]
+            break
+    if body is None:
+        return False
+    stamp, _, counter = body.split(MONITOR_SUFFIX)[0].rpartition("_")
+    if not counter.isdigit():
+        return False
+    try:
+        datetime.strptime(stamp, "LogaShot_%Y-%m-%d_%H-%M-%S")
+    except ValueError:
+        return False
+    return True
+
+
+def latest_shot(folder):
+    """Последний сохранённый скриншот в папке (по времени записи) или None.
+
+    кнопка «Открыть файл» открывает последний
+    скриншот папки — в том числе снятый в прошлом захвате. Смотрим только
+    файлы нашей маски; ошибки доступа к отдельным файлам пропускаем.
+    """
+    folder = Path(folder)
+    if not folder.is_dir():
+        return None
+    newest = None
+    for path in folder.iterdir():
+        try:
+            if not path.is_file() or not is_shot_file(path.name):
+                continue
+            key = (path.stat().st_mtime, path.name)
+        except OSError:
+            continue
+        if newest is None or key > newest[0]:
+            newest = (key, path)
+    return newest[1] if newest else None
 
 
 def next_counter(names, moment: datetime) -> int:

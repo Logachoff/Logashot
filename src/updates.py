@@ -6,8 +6,10 @@
 
 HTTP — QtNetwork (`QNetworkAccessManager`): запрос асинхронный, GUI-поток не
 блокируется; таймаут (~10 с) — `QTimer`, который обрывает запрос. Ответ живёт
-только в этом запросе: ни кеша, ни состояния между запусками, ни записи в
-настройки.
+только в этом запросе: ни кеша, ни сетевого состояния между запусками.
+Исключение — факт последней проверки : состояние, версия
+сервера и время кладутся в настройки (`settings.set_last_update_check`),
+чтобы карточка «О программе» показывала его при следующем открытии.
 
 Пользователю показываем одно из трёх состояний; код и текст ошибки — только
 в stderr, не в интерфейс.
@@ -23,6 +25,7 @@ from PySide6.QtNetwork import (
     QNetworkRequest,
 )
 
+import settings
 import version
 
 API_URL = "https://api.github.com/repos/Logachoff/Logashot/releases/latest"
@@ -176,4 +179,12 @@ class UpdateChecker(QObject):
         self._busy = False
         if reason:
             print(f"Проверка обновлений: {reason}", file=sys.stderr)
+        # результат запоминаем здесь — через этот метод проходят
+        # оба входа (кнопка в «О программе» и пункт меню трея); карточка
+        # покажет строку при следующем открытии
+        try:
+            settings.set_last_update_check(state, found)
+        except (ValueError, OSError) as exc:
+            print(f"Проверка обновлений: результат не записан — {exc}",
+                  file=sys.stderr)
         self.finished.emit(state, found)

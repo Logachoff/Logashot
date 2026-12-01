@@ -1,6 +1,7 @@
 """P0-тесты ядра сохранения: маска имени, счётчик без коллизий,
 пресеты масштаба 100/75/50 и их применение к сохраняемому файлу."""
 
+import os
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -103,3 +104,37 @@ def test_preset_applied_to_saved_file(tmp_path):
     assert image.scaled(w, h).save(str(path), "PNG")
     reloaded = QImage(str(path))
     assert (reloaded.width(), reloaded.height()) == (100, 50)
+
+
+# --- «последний скриншот папки» ---
+
+def test_is_shot_file_accepts_our_mask():
+    assert storage.is_shot_file("LogaShot_2026-12-01_16-00-00_001.png")
+    assert storage.is_shot_file("LogaShot_2026-12-01_16-00-00_002_мон1.jpg")
+    assert storage.is_shot_file("LogaShot_2026-12-01_16-00-00_012.png")
+
+
+def test_is_shot_file_rejects_foreign_and_broken():
+    for name in ("фото.jpg", "заметка.txt", "LogaShot_shot.png",
+                 "LogaShot_2026-12-01_16-00-00_abc.png",
+                 "LogaShot_2026-99-99_16-00-00_001.png",
+                 "LogaShot_2026-12-01_16-00-00_001.bmp",
+                 "LogaShot_2026-12-01_16-00-00_001.png.bak"):
+        assert not storage.is_shot_file(name), name
+
+
+def test_latest_shot_picks_newest_and_skips_foreign(tmp_path):
+    old = tmp_path / "LogaShot_2026-12-01_10-00-00_001.png"
+    new = tmp_path / "LogaShot_2026-12-01_11-00-00_001.jpg"
+    foreign = tmp_path / "фото.jpg"
+    for path in (old, new, foreign):
+        path.write_bytes(b"x")
+    for path, stamp in ((old, 1_700_000_000), (new, 1_700_100_000),
+                        (foreign, 1_800_000_000)):
+        os.utime(path, (stamp, stamp))  # чужой файл новее всех — не в счёт
+    assert storage.latest_shot(tmp_path) == new
+
+
+def test_latest_shot_none_for_empty_or_missing_folder(tmp_path):
+    assert storage.latest_shot(tmp_path) is None
+    assert storage.latest_shot(tmp_path / "нет такой") is None

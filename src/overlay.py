@@ -6,7 +6,7 @@ Esc — отмена по уровням. Геометрия рамки — в g
 
 Аннотации, инструменты, undo/redo, попапы и золотой путь (Enter/Ctrl+C/
 Ctrl+S/Ctrl+O/Ctrl+M) — в базовом классе canvas.AnnotationCanvas, общем
-с пин-окном: редактируемость не замораживается и в пине. Здесь —
+с пин-окном ( редактируемость не замораживается в пине). Здесь —
 специфика оверлея: затемнение, рамка выделения с ручками, панель у
 выделения, режим «по Ctrl», fade-жизненный цикл, разовая подсказка
 у кнопки «Пин» (заметность пина, решение 24.10).
@@ -178,6 +178,7 @@ class CaptureOverlay(AnnotationCanvas):
         self._draft = None
         self._set_tool(None)
         self._scale_percent = 100  # каждый новый захват — исходный масштаб
+        self._forget_saved()  # и файла прошлого захвата у нас больше нет
         self._mosaicked = None
         self._blur_dirty = True
         self._hide_panel()
@@ -294,6 +295,8 @@ class CaptureOverlay(AnnotationCanvas):
         self._history = pin._history
         self._scale_percent = pin._scale_percent
         self._ann_color = pin._ann_color
+        self._saved_path = pin._saved_path  # один захват — один файл
+        self._update_open_file_button()
         self._mosaicked = pin._mosaicked
         self._blur_dirty = pin._blur_dirty
         self._selected = None

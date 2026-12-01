@@ -140,6 +140,7 @@ def _fill_settings_window(win):
     win.set_quiet_hotkey_label(hotkey.combo_label(settings.quiet_hotkey()))
     win.set_suppress_prtscr(settings.suppress_prtscr())
     win.set_autostart(settings.autostart_enabled())
+    win.set_format(settings.file_format())  # формат файла png/jpg
     win.set_language(settings.language())
 
 
@@ -153,6 +154,7 @@ def create_settings_window():
     win.quiet_hotkey_chosen.connect(_apply_quiet_hotkey)
     win.suppress_toggled.connect(_apply_suppress)
     win.autostart_toggled.connect(_apply_autostart)
+    win.format_chosen.connect(settings.set_file_format)
     win.language_chosen.connect(settings.set_language)
     return win
 

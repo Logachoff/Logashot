@@ -1,4 +1,4 @@
-"""Статическая проверка установщика: маркер portable не должен ставиться.
+"""Статическая проверка установщика: маркер portable не должен ставиться (Б2.6).
 
 Тест держит корневую причину бага: dev/build.py оставляет `portable` в
 dist\\LogaShot, [Files] копирует папку целиком — установленная копия
@@ -12,6 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SETUP_ISS = ROOT / "scripts" / "setup.iss"
 VERSION_FILE = ROOT / "dev" / "version_file.txt"
+BUILD_PY = ROOT / "dev" / "build.py"
 
 sys.path.insert(0, str(ROOT / "src"))
 
@@ -62,3 +63,19 @@ def test_version_single_source_matches_artifacts():
     nums = re.search(r"filevers=\(([^)]+)\)", version).group(1).split(",")
     assert ".".join(n.strip() for n in nums[:3]) == version_mod.VERSION
     assert f"FileVersion', u'{version_mod.VERSION}.0'" in version
+
+
+def test_trim_keeps_plugin_for_output_formats():
+    """Обрезка сборки не выкидывает Qt-плагины форматов записи.
+
+    PNG в Qt6 встроен в QtGui (плагина нет), JPG пишется через qjpeg.dll.
+    Регресс 0.5.2: qjpeg.dll был в списке обрезки — из исходников JPG
+    писался, а в собранном exe QPixmap.save(path, "JPG") возвращал False
+    и скриншот не сохранялся (тост про доступ к папке только путал).
+    """
+    text = BUILD_PY.read_text(encoding="utf-8")
+    trim = text.split("_TRIM = [", 1)[1].split("]", 1)[0]
+    # записи списка, не комментарии: комментарий вправе упоминать формат
+    entries = [line.strip().strip('",')
+               for line in trim.splitlines() if line.strip().startswith('"')]
+    assert not any("qjpeg" in entry for entry in entries), entries

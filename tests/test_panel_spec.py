@@ -1,6 +1,7 @@
 """P0-тесты спецификации панели (спека v0.2).
 
-Порядок и состав кнопок (20 кнопок: добавлены select/marker/hl/frame),
+Порядок и состав кнопок (21 кнопка: 20 из v0.2 — select/marker/hl/frame —
+и «Открыть файл» после «папки»),
 флаги весов (accent только «Копировать», ghost — редкие действия без
 пина: заметность пина, решение 24.10, dimmed-заглушек нет — OCR с 0.3.0
 обычный инструмент), один ряд
@@ -18,18 +19,18 @@ import pytest
 import panel
 from panel import _BTN, _GHOST_DELTA
 
-# порядок кнопок по спецификации v0.2 (None — разделители групп)
+# порядок кнопок по спецификации v0.2 + «Открыть файл»
 EXPECTED_ORDER = [
     "copy", None,
     "save", "select", "arrow", "text", "blur", "marker", "hl", "frame",
     "ocr", "num", "color", "undo", None,
-    "folder", "mail", "resize", "pin", None,
+    "folder", "open_file", "mail", "resize", "pin", None,
     "settings", "cancel", None,
     "brand",
 ]
 
 # ghost — редкие действия; «Пин» из ghost исключён (заметность, 24.10)
-GHOST_BUTTONS = {"folder", "mail", "resize", "settings", "cancel"}
+GHOST_BUTTONS = {"folder", "open_file", "mail", "resize", "settings", "cancel"}
 NORMAL_BUTTONS = {"save", "select", "arrow", "text", "blur", "marker",
                   "hl", "frame", "ocr", "num", "color", "undo", "pin"}
 
@@ -50,9 +51,9 @@ def test_order_matches_spec():
     assert names == EXPECTED_ORDER
 
 
-def test_panel_has_20_buttons():
+def test_panel_has_21_buttons():
     count = sum(1 for item in panel.panel_spec() if item is not None)
-    assert count == 20
+    assert count == 21
 
 
 def test_weights_accent_only_copy():

@@ -8,8 +8,11 @@
 
 «Проверить обновления» (0.4.0) — сеть только по этому клику: кнопка
 дизейблится на время запроса, результат появляется строкой в карточке,
-отдельных диалогов нет.
+отдельных диалогов нет. Последний результат живёт в настройках: карточка показывает его при открытии, пока не случится
+новая проверка.
 """
+
+from datetime import datetime
 
 from PySide6.QtCore import QCoreApplication, QRectF, Qt, QUrl
 from PySide6.QtGui import (
@@ -30,6 +33,7 @@ from PySide6.QtWidgets import (
 )
 
 import icons
+import settings
 import theme
 import updates
 import version
@@ -48,21 +52,30 @@ def busy_text():
     return QCoreApplication.translate("about", "Проверяю…")
 
 
-def newer_text():
-    """«Доступна версия» — найденная версия дописывается жирным в карточке."""
-    return QCoreApplication.translate("about", "Доступна версия")
+def moment_text(moment):
+    """Метка времени для строки проверки: 01.12.2026 16:00."""
+    return moment.strftime("%d.%m.%Y %H:%M")
 
 
-def actual_text(version):
-    """«У вас актуальная версия · на GitHub: vX.Y.Z»."""
+def last_check_text(state, found, moment):
+    """Строка последней проверки обновлений для карточки.
+
+    Форматы с реальными значениями: состояние + версия сервера + время.
+    Один рендер на два случая — сразу после проверки и при открытии карточки:
+    иначе один и тот же факт выглядел бы двумя разными фразами.
+    """
+    when = moment_text(moment)
+    if state == updates.NEWER:
+        return QCoreApplication.translate(
+            "about", "Доступна v{version} · проверено {moment}").format(
+                version=found, moment=when)
+    if state == updates.ACTUAL:
+        return QCoreApplication.translate(
+            "about",
+            "Проверено {moment} · на GitHub: v{version} · у вас актуальная",
+        ).format(version=found, moment=when)
     return QCoreApplication.translate(
-        "about", "У вас актуальная версия · на GitHub: v{version}").format(
-            version=version)
-
-
-def fail_text():
-    return QCoreApplication.translate(
-        "about", "Не удалось проверить — нет связи или GitHub недоступен")
+        "about", "Проверка не удалась · {moment}").format(moment=when)
 
 
 def download_text():
@@ -190,6 +203,7 @@ class AboutDialog(QWidget):
 
         self.checker = updates.UpdateChecker(self)
         self.checker.finished.connect(self._show_result)
+        self.show_last_check()  # результат прошлой проверки, если он есть
 
     def _open_site(self, _link=None):
         """Ссылка в диалоге: открываем сайт в системном браузере."""
@@ -206,22 +220,33 @@ class AboutDialog(QWidget):
         self.checker.start()
 
     def _show_result(self, state, found):
-        """Ответ проверки: три состояния, всё в карточке, без диалогов."""
+        """Ответ проверки: кнопка назад, строка — тем же форматом, что при
+        открытии карточки (запись в настройки уже сделал UpdateChecker)."""
         self.check_button.setEnabled(True)
         self.check_button.setText(check_text())
-        if state == updates.NEWER:
-            self.result_label.setText(f"{newer_text()} <b>{found}</b>")
-            self.result_label.setStyleSheet(
-                f"color: {theme.BG}; font-size: 12px; padding-top: 4px;")
-            self.download_button.show()
-        else:
-            self.result_label.setText(
-                actual_text(found) if state == updates.ACTUAL else fail_text())
-            self.result_label.setStyleSheet(
-                f"color: {theme.GRAY}; font-size: 12px; padding-top: 4px;")
-            self.download_button.hide()
+        self._render(state, found, datetime.now())
+
+    def _render(self, state, found, moment):
+        """Строка результата в карточке; «Скачать» — только когда есть новее."""
+        self.result_label.setText(last_check_text(state, found, moment))
+        newer = state == updates.NEWER
+        self.result_label.setStyleSheet(
+            f"color: {theme.BG if newer else theme.GRAY};"
+            f" font-size: 12px; padding-top: 4px;")
+        self.download_button.setVisible(newer)
         self.result_row.show()
         self.adjustSize()  # карточка выросла на строку результата
+
+    def show_last_check(self):
+        """Показать последнюю проверку из настроек.
+
+        Проверок ещё не было (или запись битая) — строки нет.
+        """
+        stored = settings.last_update_check()
+        if stored is None:
+            self.result_row.hide()
+            return
+        self._render(*stored)
 
     def _open_download(self):
         """«Скачать»: страница последнего релиза в системном браузере."""
@@ -265,6 +290,7 @@ def show_about():
     global _dialog
     if _dialog is None:
         _dialog = AboutDialog()
+    _dialog.show_last_check()  # строку могла перезаписать проверка из трея
     _dialog.adjustSize()
 
     screen = (QGuiApplication.screenAt(QCursor.pos())

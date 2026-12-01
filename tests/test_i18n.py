@@ -115,17 +115,44 @@ def test_qm_files_exist_and_load(app):
 
 
 def test_ts_compile_to_qm(tmp_path):
-    """Оба .ts реально компилируются lrelease'ом в валидный .qm."""
+    """Оба .ts реально компилируются lrelease'ом в валидный .qm.
+
+    Spawn утилиты изредка падает с OSError WinError 50 (антивирус сканирует
+    исполняемый файл под нагрузкой полного прогона; одиночный запуск чист) —
+    до трёх попыток с паузой в секунду. Skip — только когда
+    утилиты действительно нет: это делает _pyside_tool.
+    """
     lrelease = _pyside_tool("pyside6-lrelease")
-    import subprocess
 
     for ts in (EN_TS, RU_TS):
         out = tmp_path / (ts.stem + ".qm")
-        subprocess.run([lrelease, str(ts), "-qm", str(out)], check=True,
-                       capture_output=True)
+        _lrelease(lrelease, ts, out)
         assert out.exists() and out.stat().st_size > 0
         translator = QTranslator()
         assert translator.load(str(out))
+
+
+def _lrelease(lrelease, ts, out, attempts=3):
+    """Запустить lrelease с ретраем: OSError — сбой spawn, а не ошибка .ts.
+
+    Ошибку компиляции (ненулевой код возврата) не ретраим: это дефект .ts,
+    и повтор её только замаскирует.
+    """
+    import subprocess
+    import time
+
+    last_error = None
+    for attempt in range(1, attempts + 1):
+        try:
+            subprocess.run([lrelease, str(ts), "-qm", str(out)], check=True,
+                           capture_output=True)
+            return
+        except OSError as exc:  # WinError 50: антивирус держит exe
+            last_error = exc
+            if attempt < attempts:
+                time.sleep(1)
+    raise AssertionError(
+        f"lrelease не запустился за {attempts} попытки: {last_error}")
 
 
 def _pyside_tool(name):

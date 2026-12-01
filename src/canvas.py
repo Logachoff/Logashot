@@ -1,5 +1,6 @@
-"""Базовый холст аннотаций: общая логика оверлея захвата и пин-окна
-(пин не замораживает редактирование: пин = приложение).
+"""Базовый холст аннотаций: общая логика оверлея захвата и пин-окна (
+«Редактируемость действует и в закреплённом окне: пин = приложение, ничего
+не замораживается»).
 
 Координаты объектов и выделения — в пикселях КАДРА. В оверлее они совпадают
 с координатами виджета (зум 1:1); в пин-окне есть зум и прокрутка —
@@ -64,9 +65,9 @@ _CLICK_TOL = 12  # сдвиг мыши, до которого драг счит�
 # не ставится внутри рамки» — курсор-перекрестье есть, объекта нет).
 DASH = 4  # длина штриха рамки, px (чередование акцент/белый)
 HANDLE_HALF = 4  # половина стороны ручки рамки выделения, px
-OCR_MIN = 8  # регион меньше — мусорный drag, OCR не запускаем
+OCR_MIN = 8  # регион меньше — мусорный drag, OCR не запускаем 
 CHIP_GAP = 10  # зазор между плавающей кнопкой цвета и рамкой объекта, px
-# Больше половины стороны ручки — кнопка не липнет к угловой ручке
+#: больше половины стороны ручки — кнопка не липнет к угловой ручке
 
 _FADE_MS = animations._FADE_MS  # единый тайминг (animations.py)
 # Режимы драга объектов аннотаций (общие). Подклассы добавляют свои
@@ -156,6 +157,9 @@ class AnnotationCanvas(QWidget):
         self._color_chip.clicked.connect(self._on_color_chip_clicked)
         self._color_chip.hide()
         self._scale_percent = 100  # пресет масштаба сохраняемого файла
+        # файл текущего захвата: путь помним с момента записи,
+        # по нему работает кнопка «Открыть файл»; живёт до конца захвата
+        self._saved_path = None
         self._toast = None  # живой тост (окно отдельное, переживает холст)
         self._toast_gen = 0  # поколение тоста: destroyed старого не гасит новый
         # OCR — действие, а не разметка: распознаёт регион в фоне, объект
@@ -211,6 +215,7 @@ class AnnotationCanvas(QWidget):
             popup.hide()
         for widget in (self._panel, *self._popups.values()):
             widget.installEventFilter(self)  # Esc по уровням при фокусе на кнопке
+        self._update_open_file_button()  # до первого сохранения — приглушена
 
     # --- хуки подкласса (заполняются в оверлее и пин-окне по-разному) ---
 
@@ -609,7 +614,7 @@ class AnnotationCanvas(QWidget):
             draft, self._draft = self._draft, None
             if draft is not None:
                 # минимум — фильтр «меньше — отмена», а не подъём размера:
-                # клик с лёгким сдвигом объект не ставит (спека v0.2)
+                # клик с лёгким сдвигом объект не ставит
                 min_size = ann.HL_MIN if self._tool == "hl" else ann.FRAME_MIN
                 rect = draft["rect"]
                 if rect[2] >= min_size and rect[3] >= min_size:
@@ -737,7 +742,7 @@ class AnnotationCanvas(QWidget):
 
     def _resize_object(self, obj, original, pos, corner=None):
         """Ресайз за ручку: прямоугольные объекты (hl/frame/блюр/текст) —
-        любой из 4 углов, противоположный закреплён; номер —
+        любой из 4 углов, противоположный закреплён ; номер —
         уголок BR (радиус бейджа); маркер не ресайзится вовсе."""
         if obj["type"] in ("blur", "hl", "frame"):
             obj["rect"] = ann.resize_rect_corner(original["rect"], corner, pos)
@@ -796,7 +801,7 @@ class AnnotationCanvas(QWidget):
         """Активировать инструмент; повторный выбор снимает активность.
 
         Снимаем выделение объекта при смене инструмента — иначе ручки
-        выделенного объекта и рамка начинают конфликтовать.
+        выделенного объекта и рамка начинают конфликтовать .
         """
         if name is not None and self._tool == name:
             name = None
@@ -882,7 +887,7 @@ class AnnotationCanvas(QWidget):
         self._set_shortcuts_enabled(False)
 
     def _fit_editor(self, editor):
-        """Автораздвижка поля по мере ввода (решение 16.10):
+        """Автораздвижка поля по мере ввода (16.10):
         ширина следует за текстом, у правого края поле сдвигается влево."""
         width = min(max(120, editor.fontMetrics().horizontalAdvance(editor.text()) + 40),
                     self.width() - 8)
@@ -1032,18 +1037,20 @@ class AnnotationCanvas(QWidget):
             self._save_as()
         elif name == "folder":
             self._open_folder()
+        elif name == "open_file":
+            self._open_saved_file()
         elif name == "mail":
             self._send_mail()
         elif name == "pin":
             self._pin_action()
         elif name == "brand":
             # монограмма в конце панели — «О программе», как в меню трея
-            # обе панели: панель захвата и панель пин-окна
+            #  обе панели, панель захвата и панель пин-окна)
             show_about()
         elif name == "cancel":
             self._finish()
 
-    # --- OCR: действие, а не разметка ---
+    # --- OCR: действие, а не разметка  ---
 
     def _recognize_region(self, rect):
         """Распознать регион кадра: текст → в буфер, тост с числом символов.
@@ -1076,7 +1083,7 @@ class AnnotationCanvas(QWidget):
         self._popups["color"].set_color(hex_color)
         self._panel.button("color").set_fill_color(hex_color)
         self._popups["color"].hide()
-        # выбранному объекту цвет меняем тоже (правка undoable)
+        # выбранному объекту цвет меняем тоже (правка undoable, )
         if self._selected is not None and self._selected < len(self._objects):
             obj = self._objects[self._selected]
             if ann.has_color(obj) and obj["color"] != hex_color:
@@ -1167,13 +1174,17 @@ class AnnotationCanvas(QWidget):
         )
 
     def _save_file(self, pm):
-        """Записать кадр по маске в Рисунки/LogaShot; папку создать при надобности."""
+        """Записать кадр по маске в Рисунки/LogaShot; папку создать при надобности.
+
+        Формат файла — из настроек: png по умолчанию, jpg по выбору.
+        """
         folder = storage.shot_dir(Path.home())
         folder.mkdir(parents=True, exist_ok=True)
         now = datetime.now()
+        fmt = settings.file_format()
         counter = storage.next_counter((p.name for p in folder.iterdir()), now)
-        path = folder / storage.file_name(now, counter)
-        if not pm.save(str(path), "PNG"):
+        path = folder / storage.file_name(now, counter, ext=storage.ext_for(fmt))
+        if not pm.save(str(path), storage.writer_for(fmt)):
             raise OSError(f"QPixmap.save вернул False: {path}")
         return path
 
@@ -1185,7 +1196,7 @@ class AnnotationCanvas(QWidget):
         pm = self._render_final()
         QGuiApplication.clipboard().setPixmap(pm)
         try:
-            self._save_file(self._scaled_for_file(pm))
+            self._remember_saved(self._save_file(self._scaled_for_file(pm)))
             text = QCoreApplication.translate(
                 "canvas", "Сохранено в Рисунки · Скопировано")
         except OSError:
@@ -1219,19 +1230,23 @@ class AnnotationCanvas(QWidget):
         folder = storage.shot_dir(Path.home())
         folder.mkdir(parents=True, exist_ok=True)
         now = datetime.now()
+        fmt = settings.file_format()
+        ext = storage.ext_for(fmt)
         counter = storage.next_counter((p.name for p in folder.iterdir()), now)
-        default = folder / storage.file_name(now, counter)
+        default = folder / storage.file_name(now, counter, ext=ext)
         path, _ = QFileDialog.getSaveFileName(
             self, QCoreApplication.translate("canvas", "Сохранить скриншот"),
-            str(default), "PNG (*.png)"
+            str(default), f"{ext.upper()} (*.{ext})"
         )
         if not path:
             return  # отменили — остаёмся в режиме захвата
         saved = Path(path)
-        if not self._scaled_for_file(self._render_final()).save(path, "PNG"):
+        if not self._scaled_for_file(self._render_final()).save(
+                str(saved), storage.writer_for(fmt)):
             self._show_toast(QCoreApplication.translate(
                 "canvas", "Файл не сохранился — проверьте доступ к папке"))
             return
+        self._remember_saved(saved)
         try:
             storage.open_shots_folder(saved.parent)
             self._show_toast(QCoreApplication.translate(
@@ -1241,6 +1256,75 @@ class AnnotationCanvas(QWidget):
                 "canvas", "Сохранён в {folder}, но папку не открыл"
             ).format(folder=saved.parent))
         self._finish()
+
+    def _remember_saved(self, path):
+        """Запомнить файл, сохранённый в этом захвате (Enter или Ctrl+S).
+
+        кнопка «Открыть файл» открывает последний
+        скриншот папки, а этот путь нужен, когда Ctrl+S ушёл в другую папку —
+        и чтобы панель сразу обновила состояние кнопки.
+        """
+        self._saved_path = Path(path)
+        self._update_open_file_button()
+
+    def _forget_saved(self):
+        """Новый захват — новый файл: путь прошлого захвата больше не наш.
+
+        Кнопка «Открыть файл» при этом не гаснет, если в папке есть скриншоты:
+        по варианту Б она открывает последний из папки.
+        """
+        self._saved_path = None
+        self._update_open_file_button()
+
+    def _update_open_file_button(self):
+        """Кнопка «Открыть файл» приглушена, только когда открывать нечего.
+
+        Вариант Б: цель — последний скриншот папки, поэтому
+        кнопка жива и в новом захвате; приглушена, если в папке нет ни одного
+        нашего скриншота и в этом захвате ещё ничего не сохраняли.
+        """
+        if self._panel is None:
+            return
+        button = self._panel.button("open_file")
+        if button is not None:
+            button.set_dimmed(self._open_file_target() is None)
+
+    def _open_file_target(self):
+        """Что откроет кнопка: последний скриншот папки или файл этого захвата.
+
+        Папка — источник «последнего» (вариант Б); файл захвата нужен, когда
+        Ctrl+S сохранил в выбранное место вне папки скриншотов.
+        """
+        target = storage.latest_shot(storage.shot_dir(Path.home()))
+        if target is not None:
+            return target
+        if self._saved_path is not None and self._saved_path.is_file():
+            return self._saved_path
+        return None
+
+    def _open_saved_file(self):
+        """Кнопка «Открыть файл»: открыть последний сохранённый скриншот.
+
+        Вариант Б: берём самый свежий файл папки скриншотов —
+        включая снятый в прошлом захвате. Открывать нечего — тост-подсказка
+        (ошибка = факт + выход), захват живёт.
+        """
+        self._close_popups()
+        target = self._open_file_target()
+        self._update_open_file_button()  # состояние кнопки — по факту на диске
+        if target is None:
+            self._show_toast(QCoreApplication.translate(
+                "canvas", "Сначала сохраните — Enter"))
+            return
+        try:
+            storage.open_shot_file(target)
+        except OSError as exc:
+            self._show_toast(QCoreApplication.translate(
+                "canvas", "Не удалось открыть файл — {reason}"
+            ).format(reason=exc))
+            return
+        self._show_toast(QCoreApplication.translate(
+            "canvas", "Открываю файл"))
 
     def _open_folder(self):
         """Ctrl+O / кнопка «папка»: открыть папку сохранения в проводнике."""
@@ -1340,7 +1424,7 @@ class AnnotationCanvas(QWidget):
         Кэш пересчитывается только когда блюры менялись (_blur_dirty) —
         перетаскивание стрелок и текста мозаику не пересчитывает.
         Блюр, который сейчас тащат, исключается из кэша и рисуется
-        отдельным превью — так drag не фризит UI.
+        отдельным превью — так drag не фризит UI .
         """
         rects = [
             o["rect"] for i, o in enumerate(self._objects)
@@ -1461,7 +1545,7 @@ class AnnotationCanvas(QWidget):
             painter.drawEllipse(QPointF(px, py), r, r)
 
     def _paint_hl(self, painter, obj, ox=0, oy=0):
-        """Выделение области (спека v0.2): жёлтая полупрозрачная заливка
+        """Выделение области: жёлтая полупрозрачная заливка
         + внутренняя обводка 1,5 px; цвет фиксированный, не аннотаций."""
         fill = QColor(*ann.HL_FILL)
         border = QColor(*ann.HL_BORDER)
@@ -1476,7 +1560,7 @@ class AnnotationCanvas(QWidget):
                                 ann.HL_RADIUS, ann.HL_RADIUS)
 
     def _paint_frame(self, painter, obj, ox=0, oy=0):
-        """Рамка (спека v0.2): обводка 3 px цвета аннотаций, без заливки."""
+        """Рамка: обводка 3 px цвета аннотаций, без заливки."""
         pen = QPen(QColor(obj["color"]), ann.FRAME_BORDER_W)
         painter.setPen(pen)
         painter.setBrush(Qt.BrushStyle.NoBrush)

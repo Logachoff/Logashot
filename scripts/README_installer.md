@@ -1,4 +1,4 @@
-# Сборка установщика LogaShot v0.5.1
+# Сборка установщика LogaShot v0.5.2
 
 Скрипт `setup.iss` собран. На этой машине установлен **Inno Setup 7** (`C:\Program Files\Inno Setup 7\ISCC.exe`), установщик уже скомпилирован автоматически.
 
@@ -17,12 +17,12 @@
    "C:\Program Files\Inno Setup 7\ISCC.exe" "C:\...\04_KimiCode\v0.1\scripts\setup.iss"
    ```
 
-3. Артефакт появится в `04_KimiCode/v0.1/dist/LogaShot_0.5.1_setup.exe`.
+3. Артефакт появится в `04_KimiCode/v0.1/dist/LogaShot_0.5.2_setup.exe`.
 
 ## Бесшумная установка
 
 ```cmd
-LogaShot_0.5.1_setup.exe /VERYSILENT /NORESTART
+LogaShot_0.5.2_setup.exe /VERYSILENT /NORESTART
 ```
 
 ## Что делает установщик

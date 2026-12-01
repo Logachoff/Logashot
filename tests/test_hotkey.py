@@ -200,6 +200,12 @@ def portable_settings(tmp_path, monkeypatch):
     s.reset_store()
 
 
+@pytest.fixture(autouse=True)
+def quiet_hook_log(tmp_path, monkeypatch):
+    """Лог хоткеев — в tmp: тесты не должны пачкать %TEMP% пользователя."""
+    monkeypatch.setattr(hotkey, "log_path", lambda: tmp_path / "LogaShot_hotkey.log")
+
+
 def test_reload_recreates_hooks(portable_settings, monkeypatch):
     calls = []
     monkeypatch.setattr(hotkey.keyboard, "add_hotkey",
@@ -223,10 +229,10 @@ def test_reload_recreates_hooks(portable_settings, monkeypatch):
     listener.reload()  # сменили сочетание и выключили тумблер — без перезапуска
     assert [(kind, suppress) for kind, _, suppress in calls] == [
         ("hook", False),  # heartbeat событий
-        ("hotkey", False),  # своё сочетание: без suppress
+        ("hook", True),  # своё сочетание — свой матчер, гасит финальную клавишу
         ("hook", True),  # тихий хоткей живёт всегда
     ]
-    assert calls[1][1] == "ctrl+alt+x"
+    assert calls[1][1].combo == "ctrl+alt+x"
 
 
 def test_prtscr_hook_ignores_numpad_asterisk(portable_settings, monkeypatch):

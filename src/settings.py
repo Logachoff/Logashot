@@ -11,6 +11,7 @@
 """
 
 import sys
+from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QSettings
@@ -202,4 +203,69 @@ def set_language(value):
         raise ValueError(f"неизвестный язык интерфейса: {value}")
     s = _store()
     s.setValue("language", value)
+    s.sync()
+
+
+# Формат файла скриншота : png по умолчанию, jpg — по
+# выбору в настройках. Расширение подставляет storage, формат записи — Qt.
+FILE_FORMATS = ("png", "jpg")
+DEFAULT_FILE_FORMAT = "png"
+
+
+def file_format():
+    """Формат сохраняемого файла: png | jpg; пустое/битое значение — png."""
+    value = _store().value("storage/format", DEFAULT_FILE_FORMAT, type=str)
+    return value if value in FILE_FORMATS else DEFAULT_FILE_FORMAT
+
+
+def set_file_format(value):
+    if value not in FILE_FORMATS:
+        raise ValueError(f"неизвестный формат файла: {value}")
+    s = _store()
+    s.setValue("storage/format", value)
+    s.sync()
+
+
+# Последняя завершённая проверка обновлений : одна строка
+# «состояние|версия|метка ISO» — компактно, читается и пишется одним ключом.
+UPDATE_CHECK_KEY = "update/last"
+
+
+def _update_states():
+    """Допустимые состояния — из updates (локальный импорт: он импортирует нас)."""
+    import updates
+
+    return (updates.ACTUAL, updates.NEWER, updates.ERROR)
+
+
+def last_update_check():
+    """Результат последней проверки: (состояние, версия, когда) или None.
+
+    None — проверок ещё не было (или запись битая): карточка «О программе»
+    строку не показывает.
+    """
+    raw = _store().value(UPDATE_CHECK_KEY, "", type=str)
+    parts = raw.split("|")
+    if len(parts) != 3:
+        return None
+    state, found, moment = parts
+    if state not in _update_states():
+        return None
+    try:
+        when = datetime.fromisoformat(moment)
+    except ValueError:
+        return None
+    return state, found, when
+
+
+def set_last_update_check(state, found, moment=None):
+    """Запомнить результат проверки; новая проверка перезаписывает прежнюю."""
+    if state not in _update_states():
+        raise ValueError(f"неизвестное состояние проверки: {state}")
+    when = moment or datetime.now()
+    s = _store()
+    s.setValue(
+        UPDATE_CHECK_KEY,
+        f"{state}|{found}|{when.isoformat(timespec='seconds')}",
+    )
     s.sync()

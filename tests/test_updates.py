@@ -6,6 +6,7 @@
 """
 
 import sys
+from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
@@ -24,6 +25,38 @@ import version
 @pytest.fixture(scope="module")
 def app():
     return QApplication.instance() or QApplication([])
+
+
+@pytest.fixture(autouse=True)
+def portable_settings(tmp_path, monkeypatch):
+    """Настройки в tmp на каждый тест: проверка обновлений теперь пишет
+    результат, и реестр пользователя трогать нельзя."""
+    import settings as s
+
+    monkeypatch.setattr(s, "_app_dir", lambda: tmp_path)
+    (tmp_path / "portable").touch()
+    s.reset_store()
+    yield tmp_path
+    s.reset_store()
+
+
+@pytest.fixture
+def fixed_now(monkeypatch):
+    """Фиксированное «сейчас»: ожидаемая строка карточки без гонки на минуту."""
+    moment = datetime(2026, 12, 1, 16, 0, 0)
+
+    class _FixedDatetime:
+        @staticmethod
+        def now():
+            return moment
+
+        fromisoformat = staticmethod(datetime.fromisoformat)
+
+    import settings as s
+
+    monkeypatch.setattr(about, "datetime", _FixedDatetime)
+    monkeypatch.setattr(s, "datetime", _FixedDatetime)
+    return moment
 
 
 @pytest.fixture
@@ -198,24 +231,26 @@ def test_about_download_opens_releases_page(app, current, monkeypatch):
         dlg.close()
 
 
-@pytest.mark.parametrize("payload, expected", [
-    ({"tag_name": "v0.3.2"}, about.actual_text("0.3.2")),
-    ({"tag_name": "v0.1.0"}, about.actual_text("0.1.0")),
-    (None, about.fail_text()),
+@pytest.mark.parametrize("payload, state, found", [
+    ({"tag_name": "v0.3.2"}, updates.ACTUAL, "0.3.2"),
+    ({"tag_name": "v0.1.0"}, updates.ACTUAL, "0.1.0"),
+    (None, updates.ERROR, ""),
 ])
-def test_about_renders_result_states(app, current, monkeypatch, payload,
-                                     expected):
+def test_about_renders_result_states(app, current, monkeypatch, fixed_now,
+                                     payload, state, found):
+    """Строка карточки: состояние + версия + время."""
     _mock_fetch(monkeypatch, lambda done: done(payload, None))
     dlg = about.AboutDialog()
     try:
         dlg.check_button.click()
-        assert dlg.result_label.text() == expected
+        assert dlg.result_label.text() == about.last_check_text(
+            state, found, fixed_now)
         assert dlg.download_button.isHidden() is True
     finally:
         dlg.close()
 
 
-def test_actual_state_shows_server_version(app, current, monkeypatch):
+def test_actual_state_shows_server_version(app, current, monkeypatch, fixed_now):
     """«Актуальная версия» показывает, какую версию реально отдал сервер:
     номер виден и в карточке, и в тосте.
     """
@@ -225,7 +260,7 @@ def test_actual_state_shows_server_version(app, current, monkeypatch):
         dlg.check_button.click()
         card = dlg.result_label.text()
         assert "0.3.2" in card  # версия с сервера видна в карточке
-        assert card == about.actual_text("0.3.2")
+        assert card == about.last_check_text(updates.ACTUAL, "0.3.2", fixed_now)
     finally:
         dlg.close()
 

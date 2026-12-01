@@ -83,7 +83,7 @@ _OTHER_EXCLUDES = [
     "sklearn",
 ]
 
-# PyWinRT (OCR: Windows.Media.Ocr): проектции — Python-модули, но таблицу
+# PyWinRT (OCR, DS-7: Windows.Media.Ocr): проектции — Python-модули, но таблицу
 # типов `_table.pywinrt` рантайм читает из папки рядом с модулем (__spec__.origin),
 # а модули из PYZ реального пути не имеют. Поэтому хук dev/hooks/hook-winrt.py
 # кладёт winrt в сборку файлами, а таблицы идут данными (_winrt_args).
@@ -139,10 +139,11 @@ _TRIM = [
     "PySide6/opengl32sw.dll",
     "PySide6/plugins/platforms/qdirect2d.dll",
     # Лишние imageformats. ICO оставляем — QIcon загружает .ico через qico.dll,
-    # без него иконка трея в сборке не отображается.
+    # без него иконка трея в сборке не отображается. JPEG обязателен с DS-16:
+    # это формат записи файла (настройка «Формат файла»), без qjpeg.dll
+    # QPixmap.save(path, "JPG") возвращает False и скриншот не пишется.
     "PySide6/plugins/imageformats/qtiff.dll",
     "PySide6/plugins/imageformats/qwebp.dll",
-    "PySide6/plugins/imageformats/qjpeg.dll",
     # Переводы Qt
     "PySide6/translations",
     # pywin32: GUI-фреймворк не нужен, только COM/MAPI
@@ -263,8 +264,8 @@ def main():
     print("\nсмоук-сборки: запуск exe на 4 с...")
     if os.environ.get("LOGA_SKIP_SMOKE") == "1":
         # Запуск exe на старте синхронизирует ключ автозагрузки в
-        # HKCU\...\Run. Там может стоять рабочий ключ от установленной версии —
-        # перезаписывать его смоуком нельзя.
+        # HKCU\...\Run. Там может стоять рабочий ключ владельца от
+        # установленной версии — перезаписывать его смоуком нельзя.
         print("  смоук пропущен (LOGA_SKIP_SMOKE=1): exe пишет ключ Run")
         return 0
     if not _smoke(exe):

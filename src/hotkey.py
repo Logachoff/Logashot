@@ -34,11 +34,12 @@ WH_KEYBOARD_LL, если колбэк не уложился в LowLevelHooksTime
 с активностью пользователя (GetLastInputInfo) и переустанавливает хуки.
 Диагностика — в %TEMP%\\LogaShot_hotkey.log.
 
-Подавление своего сочетания выключено (suppress=False): в keyboard
-suppress на сочетании блокирует физическое нажатие модификаторов и на их
-отпускании досылает вставленное нажатие, из-за чего Shift/Alt «залипают»
-в чужих приложениях. Подавляется только системный
-снимок по PrtScr — там работает наш собственный низкоуровневый хук.
+Подавление своего сочетания — своё, точное : матчер `_ComboHook`
+гасит только финальную клавишу, модификаторы проходят сквозь. Библиотечный
+`suppress=True` не используем: он блокирует физическое нажатие модификаторов
+и досылает вставленное нажатие, из-за чего Shift/Alt «залипают» в чужих
+приложениях . Подавление PrtScr — отдельный путь
+(`_on_prtscr_event`, scan 55 без NumPad), он не менялся.
 """
 
 import ctypes
@@ -251,7 +252,7 @@ def prtscr_hit(combo, event, pressed):
 
 
 def taken_by(combo, capture_combo, quiet_combo):
-    """Кем занято сочетание: «capture» | «quiet» | None."""
+    """Кем занято сочетание: «capture» | «quiet» | None ."""
     if combo == capture_combo:
         return "capture"
     if combo == quiet_combo:
@@ -266,6 +267,94 @@ def is_prtscr_event(scan_code, is_keypad):
     нажатие NumPad-* не должно запускать захват.
     """
     return scan_code == PRTSCR_SCAN_CODE and not is_keypad
+
+
+# --- свой матчер сочетания (точное подавление финальной клавиши) ---
+
+_MODIFIER_SCANS = None
+
+
+def modifier_scans():
+    """scan-коды модификаторов → имя в терминах сочетаний (ctrl/alt/shift/win).
+
+    Таблица строится из keyboard (там же, где библиотека берёт scan-коды для
+    hotkey), поэтому код модификатора в событии и в сочетании совпадают.
+    Кэш на процесс: раскладка и таблицы keyboard меняются только при импорте.
+    """
+    global _MODIFIER_SCANS
+    if _MODIFIER_SCANS is None:
+        table = {}
+        for name in _MODIFIER_ORDER:
+            try:
+                codes = keyboard.key_to_scan_codes(name)
+            except (ValueError, KeyError):
+                continue
+            for code in codes:
+                table[code] = name
+        _MODIFIER_SCANS = table
+    return _MODIFIER_SCANS
+
+
+class _ComboHook:
+    """Матчер своего сочетания: гасит только финальную клавишу.
+
+    Библиотечный suppress у add_hotkey не используем: он блокирует физическое
+    нажатие модификаторов и на отпускании досылает вставленное нажатие —
+    отсюда залипающий Shift . Здесь свой учёт: все
+    события проходят сквозь, кроме нажатия и отпускания финальной клавиши
+    в момент, когда набор зажатых модификаторов совпадает с сочетанием.
+    Автоповтор финальной клавиши гасим, но действие не повторяем: одно
+    нажатие — одно срабатывание.
+    """
+
+    def __init__(self, combo, action):
+        parts = combo.split("+")
+        keys = [part for part in parts if part not in _MODIFIER_ORDER]
+        if not keys:
+            raise ValueError(f"в сочетании нет клавиши: {combo}")
+        self.combo = combo
+        self._action = action
+        self._required = set(combo_modifiers(combo))
+        self._final_name = keys[-1]
+        self._final = set(keyboard.key_to_scan_codes(self._final_name))
+        # «num *» и PrtScr делят scan 55 — цифровой блок отличаем по флагу
+        self._keypad_only = self._final_name.startswith("num ")
+        self._modifiers = modifier_scans()
+        self._held = set()     # имена зажатых модификаторов
+        self._down = set()     # scan-коды зажатой финальной клавиши
+        self._blocked = set()  # сканы, чьё нажатие мы погасили
+
+    def __call__(self, event):
+        """True — событие идёт дальше, False — подавлено (колбэк-хук keyboard)."""
+        code = event.scan_code
+        name = self._modifiers.get(code)
+        if name is not None:
+            # модификаторы проходят всегда: их блокировка и была причиной
+            # залипания Shift/Alt в библиотечном suppress
+            if event.event_type == keyboard.KEY_DOWN:
+                self._held.add(name)
+            else:
+                self._held.discard(name)
+            return True
+        if code not in self._final:
+            return True
+        if self._keypad_only and not event.is_keypad:
+            return True  # PrtScr на том же scan-коде — не наше сочетание
+        if event.event_type != keyboard.KEY_DOWN:
+            self._down.discard(code)
+            if code in self._blocked:
+                self._blocked.discard(code)
+                return False  # отпускание погашенного нажатия — тоже гасим
+            return True
+        repeat = code in self._down
+        self._down.add(code)
+        if repeat:
+            return code not in self._blocked  # автоповтор гасим, второй раз не срабатываем
+        if self._held != self._required:
+            return True  # не то сочетание — клавиша нужна приложению
+        self._blocked.add(code)
+        self._action()
+        return False
 
 
 # --- часы, активность пользователя, лог и решение watchdog ---
@@ -435,26 +524,23 @@ class HotkeyListener(QObject):
                               lambda: self._install_all("повтор после ошибки"))
 
     def _install(self, combo, suppress, action):
-        """Своё сочетание — add_hotkey, любое с PrtScr — низкоуровневый хук.
+        """Своё сочетание — свой матчер, любое с PrtScr — низкоуровневый хук.
 
         Имя «print screen» в таблицах keyboard раскрывается ещё и в scan 55
         (NumPad-*), поэтому сочетания с PrtScr ловим своим хуком и сверяем
-        scan-код с модификаторами.
+        scan-код с модификаторами .
 
-        Своё сочетание ставим без подавления: в keyboard suppress на
-        сочетании переводит модификаторы в состояние pending — физическое
-        нажатие Shift/Alt до приложений не доходит, а на отпускании keyboard
-        досылает вставленное нажатие (transition_table + press в
-        direct_callback). Отсюда залипающий Shift и LLKHF_INJECTED в чужом
-        логе хуков. Подавление остаётся только у PrtScr — там работает наш
-        хук, который всё лишнее пропускает как есть.
+        Своё сочетание ставим собственным матчером: он гасит
+        только финальную клавишу, модификаторы проходят сквозь. Библиотечный
+        suppress у add_hotkey не используем — он блокирует физическое нажатие
+        модификаторов и досылает вставленное нажатие .
         """
         if PRTSCR_COMBO in combo.split("+"):
             keyboard.hook(
                 lambda event: self._on_prtscr_event(event, combo, action),
                 suppress=suppress)
         else:
-            keyboard.add_hotkey(combo, action, suppress=False)
+            keyboard.hook(_ComboHook(combo, action), suppress=True)
 
     def _on_prtscr_event(self, event, combo, action):
         """Всё пропускаем; PrtScr с модификаторами своего сочетания — запуск."""

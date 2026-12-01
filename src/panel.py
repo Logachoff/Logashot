@@ -73,6 +73,7 @@ class IconButton(QAbstractButton):
         self._badge = badge
         self._brand = brand
         self._active = False  # активный инструмент (подсветка --navy)
+        self._dimmed = False  # действие сейчас недоступно 
         self._fill_color = theme.ANN_RED  # для кнопки «Цвет»: точка текущего цвета
         self._press_pos = None  # где нажали монограмму (клик ≠ драг)
 
@@ -105,6 +106,14 @@ class IconButton(QAbstractButton):
         self._active = active
         self.update()
 
+    def set_dimmed(self, dimmed):
+        """Приглушить кнопку: действие сейчас недоступно .
+
+        Кнопка остаётся нажимаемой — клик объясняет тостом, что сделать.
+        """
+        self._dimmed = dimmed
+        self.update()
+
     def mousePressEvent(self, event):
         # монограмма открывает «О программе»: запоминаем точку нажатия,
         # чтобы отличить клик от таскания панели за кнопку
@@ -129,7 +138,9 @@ class IconButton(QAbstractButton):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         dpr = self.devicePixelRatioF()
-        hovered = self.underMouse()
+        # приглушённая кнопка не подсвечивается: она отвечает, но действие
+        # сейчас недоступно («Открыть файл» до сохранения)
+        hovered = self.underMouse() and not self._dimmed
 
         # фон кнопки
         painter.setPen(Qt.PenStyle.NoPen)
@@ -153,6 +164,8 @@ class IconButton(QAbstractButton):
             painter.setOpacity(1.0 if hovered else 0.45)
         elif self._ghost and not hovered:
             painter.setOpacity(0.85)  # ghost приглушён, но рабочий
+        if self._dimmed:
+            painter.setOpacity(0.4)  # недоступное действие читается как выключенное
 
         icon_color = self._icon_color(hovered)
         icon_size = self._icon
@@ -238,6 +251,7 @@ def panel_spec():
         ("undo", QCoreApplication.translate("panel", "Отменить — Ctrl+Z"), {}),
         None,
         ("folder", QCoreApplication.translate("panel", "Открыть папку со скриншотами — Ctrl+O"), {"ghost": True}),
+        ("open_file", QCoreApplication.translate("panel", "Открыть сохранённый файл"), {"ghost": True}),
         ("mail", QCoreApplication.translate("panel", "Выслать по почте — Ctrl+M"), {"ghost": True}),
         ("resize", QCoreApplication.translate("panel", "Масштаб файла"), {"ghost": True, "badge": "100%"}),
         ("pin", QCoreApplication.translate("panel", "Закрепить поверх окон — скриншот подождёт рядом"), {}),
@@ -824,6 +838,7 @@ class SettingsWindow(SettingsPopup):
     _RADIUS = 12  # как у попапа панели (border-radius в stylesheet #popup)
 
     language_chosen = Signal(str)  # settings.LANGUAGES
+    format_chosen = Signal(str)  # формат файла png/jpg 
 
     # Подписи выбора языка — ДВУЯЗЫЧНЫЕ постоянно и намеренно не переводятся:
     # вернуться к своему языку можно, не зная текущего. Ключи — значения
@@ -842,7 +857,39 @@ class SettingsWindow(SettingsPopup):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         # тултип кнопки записи сочетания: попап-окно активно не всегда
         self.setAttribute(Qt.WidgetAttribute.WA_AlwaysShowToolTips)
+        self._add_format_row()
         self._add_language_row()
+
+    def _add_format_row(self):
+        """Формат файла png/jpg : применяется сразу.
+
+        Читается в момент записи (Enter, Ctrl+S, тихий захват), поэтому
+        действует и на уже открытые панели. Имена форматов не переводятся.
+        """
+        row = QHBoxLayout()
+        row.setContentsMargins(10, 2, 10, 0)
+        hint = QLabel(QCoreApplication.translate("panel", "Формат файла"), self)
+        hint.setObjectName("hint")
+        row.addWidget(hint)
+        row.addStretch(1)
+        self._format = QComboBox(self)
+        for value in settings.FILE_FORMATS:
+            self._format.addItem(value.upper(), value)
+        self._format.currentIndexChanged.connect(self._on_format)
+        row.addWidget(self._format)
+        self.layout().addLayout(row)
+
+    def _on_format(self, index):
+        self.format_chosen.emit(self._format.itemData(index))
+
+    def set_format(self, value):
+        """Отметить сохранённый формат (без лишнего сигнала)."""
+        index = self._format.findData(value)
+        if index < 0:
+            index = self._format.findData(settings.DEFAULT_FILE_FORMAT)
+        self._format.blockSignals(True)
+        self._format.setCurrentIndex(index)
+        self._format.blockSignals(False)
 
     def _add_language_row(self):
         """Выбор языка интерфейса: применяется после перезапуска (решение 29.11)."""

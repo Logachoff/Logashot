@@ -21,6 +21,7 @@ from PySide6.QtCore import QCoreApplication
 from PySide6.QtGui import QGuiApplication
 
 import screengrab
+import settings
 import storage
 
 TOAST_MS = 2000  # тихий тост живёт ~2 с, действий в нём нет
@@ -32,17 +33,18 @@ def fail_text():
         "quiet", "Файл не сохранился — проверьте доступ к папке")
 
 
-def file_names(moment, counter, monitors):
+def file_names(moment, counter, monitors, ext="png"):
     """Имена файлов захвата: по одному на монитор, счётчик у них общий.
 
     monitors — число подключённых мониторов (1..N). Один монитор — обычная
     маска без суффикса, несколько — «<маска>_мон<N>.png».
+    ext — формат файла из настроек : png по умолчанию, jpg по выбору.
     """
     if monitors < 1:
         raise ValueError(f"мониторов должно быть не меньше одного: {monitors}")
     if monitors == 1:
-        return [storage.file_name(moment, counter)]
-    return [storage.file_name(moment, counter, monitor=i + 1)
+        return [storage.file_name(moment, counter, ext=ext)]
+    return [storage.file_name(moment, counter, monitor=i + 1, ext=ext)
             for i in range(monitors)]
 
 
@@ -83,11 +85,15 @@ def capture(shots_dir=None):
     if not monitors:
         raise OSError("не найдено ни одного монитора")
     moment = datetime.now()
+    fmt = settings.file_format()
     counter = storage.next_counter((p.name for p in folder.iterdir()), moment)
     saved = []
-    for screen, name in zip(monitors, file_names(moment, counter, len(monitors))):
+    for screen, name in zip(
+            monitors, file_names(moment, counter, len(monitors),
+                                 ext=storage.ext_for(fmt))):
         path = folder / name
-        if not screengrab.grab_screen(screen).save(str(path), "PNG"):
+        if not screengrab.grab_screen(screen).save(
+                str(path), storage.writer_for(fmt)):
             raise OSError(f"QImage.save вернул False: {path}")
         saved.append(path)
     return saved
