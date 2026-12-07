@@ -1,0 +1,43 @@
+name: ✨ Предложить функцию
+description: Расскажите, что можно улучшить в LogaShot
+title: "[Предложение]: "
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Опишите не только желаемую функцию, но и задачу, которую она поможет решить.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Какую задачу вы хотите решить?
+      description: Что сейчас неудобно или невозможно сделать с помощью LogaShot?
+      placeholder: Например, при подготовке инструкций мне приходится...
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Предлагаемое решение
+      description: Какое поведение программы вы хотели бы получить?
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Как решаете задачу сейчас?
+      description: Расскажите об обходных способах или других программах, если они есть.
+    validations:
+      required: false
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Дополнительный контекст
+      description: Можно добавить пример сценария, макет или ссылки на похожие решения.
+    validations:
+      required: false
