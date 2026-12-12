@@ -65,6 +65,19 @@ def test_version_single_source_matches_artifacts():
     assert f"FileVersion', u'{version_mod.VERSION}.0'" in version
 
 
+def test_build_ships_openssl_pair():
+    """Сборка обязана класть OpenSSL-пару: без неё TLS не работает.
+
+    Регресс 0.5.9: пара попадала в прежние сборки из окружения машины,
+    в чистой папке dist её не оказалось — проверка обновлений (https)
+    в такой сборке не работает. Теперь пара лежит в dev/openssl и кладётся явно.
+    """
+    text = BUILD_PY.read_text(encoding="utf-8")
+    for name in ("libcrypto-3-x64.dll", "libssl-3-x64.dll"):
+        assert name in text, name
+        assert (ROOT / "dev" / "openssl" / name).is_file(), name
+
+
 def test_trim_keeps_plugin_for_output_formats():
     """Обрезка сборки не выкидывает Qt-плагины форматов записи.
 

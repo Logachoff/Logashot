@@ -1,5 +1,5 @@
-"""Объект редактируется сразу: auto-select после постановки,
-4 угловые ручки у прямоугольных инструментов, плавающая кнопка цвета.
+""": auto-select после постановки, 4 угловые ручки у
+прямоугольных инструментов, плавающая кнопка цвета.
 
 Холст — оверлей без показа окна: снапшот сгенерирован, рамка выделения
 задана, драги вызываются как у мыши. Координаты виджета и кадра совпадают
@@ -99,7 +99,7 @@ def _mouse(ov, kind, pos):
     }[kind](event)
 
 
-# --- Часть 1: свежий объект выбран сразу после постановки ---
+# --- Часть 1. : свежий объект выбран сразу после постановки ---
 
 @pytest.mark.parametrize("tool", ["arrow", "blur", "hl", "frame"])
 def test_drag_placement_selects_new_object(ov, tool):
@@ -149,7 +149,7 @@ def test_escape_clears_fresh_selection(ov):
     assert ov._color_chip.isHidden()  # кнопка цвета гаснет вместе с ручками
 
 
-# --- Часть 2: у прямоугольных инструментов ровно 4 угловые ручки ---
+# --- Часть 2. : у hl/frame ровно 4 угловые ручки ---
 
 @pytest.mark.parametrize("tool", ["hl", "frame"])
 def test_rect_tools_have_four_corner_handles(ov, tool):
@@ -229,7 +229,7 @@ def test_selection_chrome_paints_four_corners(ov):
     assert len(ann.rect_corners(ov._objects[0]["rect"])) == 4
 
 
-# --- Часть 3: плавающая кнопка цвета ---
+# --- Часть 3. : плавающая кнопка цвета ---
 
 def test_chip_shown_outside_bbox_and_hidden_on_deselect(ov):
     _place(ov, "frame")
@@ -252,7 +252,7 @@ def test_chip_flips_below_when_no_room_above(ov):
 
 def test_chip_hidden_when_no_room_around(ov):
     """Объект почти во весь кадр — зазора нет ни сверху, ни снизу: кнопки нет,
-    цвет остаётся на панели."""
+    цвет остаётся на панели (условий)."""
     ov._objects = [{"type": "frame", "rect": (0, 0, 800, 600),
                     "color": theme.ANN_RED}]
     ov._selected = 0

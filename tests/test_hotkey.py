@@ -3,8 +3,8 @@
 
 Логика хуков — чистая функция hotkey.hooks_for (без библиотеки keyboard);
 пересоздание проверяем с моком keyboard.add_hotkey/hook/unhook_all.
-NumPad-* и символ «*» — разные клавиши (scan 55 против Shift+8).
-Сочетание, записанное при русской раскладке, хранится по физической
+Б2.1: NumPad-* и символ «*» — разные клавиши (scan 55 против Shift+8).
+Б2.4: сочетание, записанное при русской раскладке, хранится по физической
 клавише (кириллица → латиница), подпись — латиницей.
 """
 
@@ -61,7 +61,7 @@ def test_print_screen():
     assert combo == "alt+print screen"
 
 
-# --- NumPad-* и символ «*» — разные клавиши ---
+# --- Б2.1: NumPad-* и символ «*» — разные клавиши ---
 
 
 def _scan_codes(combo):
@@ -113,7 +113,7 @@ def test_combo_label_human_readable():
     assert combo_label("space") == "Space"
 
 
-# --- запись сочетания при русской раскладке ---
+# --- Б2.4: запись сочетания при русской раскладке ---
 
 
 def _ru_key(letter):
@@ -123,7 +123,7 @@ def _ru_key(letter):
 
 def test_cyrillic_letter_recorded_as_physical_key():
     # Alt+Я при русской раскладке → keyboard получает alt+z: имя физической
-    # клавиши, а не символ из event.text()
+    # клавиши, а не символ из event.text
     for ru, latin in (("я", "z"), ("н", "y"), ("т", "n"), ("ф", "a")):
         combo, label = normalize_combo(_ru_key(ru), [Qt.Key.Key_Alt], ru)
         assert (combo, label) == (f"alt+{latin}", f"Alt+{latin.upper()}")
@@ -202,7 +202,7 @@ def portable_settings(tmp_path, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def quiet_hook_log(tmp_path, monkeypatch):
-    """Лог хоткеев — в tmp: тесты не должны пачкать %TEMP% пользователя."""
+    """Лог хоткеев — в tmp: тесты не должны пачкать %TEMP%."""
     monkeypatch.setattr(hotkey, "log_path", lambda: tmp_path / "LogaShot_hotkey.log")
 
 
@@ -291,7 +291,7 @@ def test_empty_hotkey_rejected(portable_settings):
 
 
 def test_legacy_cyrillic_hotkey_is_migrated(portable_settings):
-    # в реестре запись сделана при русской раскладке
+    # у в реестре запись сделана при русской раскладке (Б2.4)
     s.set_capture_hotkey("alt+я")
     assert s.capture_hotkey() == "alt+z"
     assert hotkey.combo_label(s.capture_hotkey()) == "Alt+Z"  # подпись латиницей

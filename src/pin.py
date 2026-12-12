@@ -1,26 +1,26 @@
-"""Пин-окно ( итерация 1): скриншот «приложение, а не висящий слой».
+"""Пин-окно (итерация 1): скриншот «приложение, а не висящий слой».
 
 Кнопка «Пин» на панели захвата закрывает оверлей и открывает это окно:
 - поверх всех окон (WindowStaysOnTopHint), своя рамка по всему периметру —
   она живёт в отдельном слое ВЫШЕ полос прокрутки, иначе полосы её
-  перекрывают их, и все 4 угла скруглены, без системной рамки;
+  перекрывают (Б3.1), и все 4 угла скруглены (Б3.2), без системной рамки;
 - содержимое — ПОЛНЫЙ кадр экрана с аннотациями; рамка выделения нарисована
   поверх как пометка (решение 15.10: LogaShot не «режет» по рамке), её можно
-  двигать и тянуть за ручки, как в оверлее (17.10);
+  двигать и тянуть за ручки, как в оверлее (правка 17.10);
 - окно видно на панели задач: клик по значку сворачивает/восстанавливает
-  (17.10: «свернул → поработал → вернулся к скрину»);
+  (правка 17.10: «свернул → поработал → вернулся к скрину»);
 - дефолтный зум: рамка крупно (~75% окна) + контекст кадра; растяжения
   пикселей никогда (зум ≤ 100%); при зуме 100% и маленьком окне — прокрутка
   колесом (с Shift — горизонтальная) и видимые полосы прокрутки вьюпорта,
-  когда кадр больше окна по оси; полосы прижаты к краю окна,
+  когда кадр больше окна по оси (список доработок); полосы прижаты к краю окна,
   над бегунком курсор-рука, свои углы срезаны по контуру окна;
 - ресайз окна = изменение области просмотра (вьюпорт), за угол и края,
   правый-нижний угол свободен от полос и тянется всегда,
   минимальная ширина = полная однострочная панель, минимальная
   высота ~200; Aero Snap не делаем;
-- сверху — шапка окна с кнопками свернуть/развернуть/закрыть
-  (как у обычных окон Windows) и ВСЯ панель одним рядом
-  полного размера (PinPanel = панель захвата, 17.10);
+- сверху — шапка окна с кнопками свернуть/развернуть/закрыть (правка
+   17.10, как у обычных окон Windows) и ВСЯ панель одним рядом
+  полного размера (PinPanel = панель захвата, правка 17.10);
   таскание — за шапку и фон панели; крестик снимает окно;
 - «Пин» — переключатель: возвращает в оверлей с тем же кадром, рамкой,
   аннотациями и историей (решение 13.10);
@@ -39,6 +39,7 @@ from PySide6.QtCore import (
     QPropertyAnimation,
     QRect,
     Qt,
+    QTimer,
 )
 from PySide6.QtGui import (
     QColor,
@@ -78,11 +79,11 @@ _HEADER_MARGIN = 6  # поля вокруг панели-шапки
 _TITLE_H = 28  # высота шапки окна (кнопки − ▢ ✕)
 _EDGE = 6  # зона ресайза у краёв окна, px
 _CORNER = 14  # верхние углы: ресайз над шапкой, px
-_RADIUS = 8  # скругление внешних углов окна
+_RADIUS = 8  # скругление внешних углов окна (как у окна на скрине)
 _MIN_W, _MIN_H = 480, 200  # минимум окна: однострочная панель + высота
 _WHEEL_STEP = 60  # прокрутка за один шаг колеса, px вьюпорта
 
-# Полосы прокрутки вьюпорта: тёмный стиль из токенов,
+# Полосы прокрутки вьюпорта (список доработок): тёмный стиль из токенов,
 # вплотную к правому и нижнему краю окна — без зазора. Правый-нижний
 # угол _GRIP×_GRIP под полосы не отдаётся: там зона ресайза, поэтому угол
 # тянется всегда, а драг бегунка приоритетнее по всей своей площади.
@@ -110,7 +111,7 @@ QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
 # Режимы драга специфики окна (объектные 0..6 — в canvas.py)
 _DRAG_WIN_MOVE = 10      # таскание окна за шапку
 _DRAG_WIN_RESIZE = 11    # ресайз окна за край/угол
-_DRAG_FRAME_MOVE = 12    # двигаем рамку выделения (17.10)
+_DRAG_FRAME_MOVE = 12    # двигаем рамку выделения (правка 17.10)
 _DRAG_FRAME_RESIZE = 13  # тянем ручку рамки выделения
 
 
@@ -256,6 +257,8 @@ class TitleBar(QWidget):
 
     def mouseReleaseEvent(self, event):
         self._drag_origin = None
+        # перенос окончен — размер возвращается к пользовательскому
+        self._win._restore_user_size()
 
     def mouseDoubleClickEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
@@ -267,7 +270,7 @@ class _FrameLayer(QWidget):
 
     Полосы прокрутки — дочерние виджеты, они рисуются ПОСЛЕ paintEvent окна
     и закрывали правый/нижний сегменты рамки, а нижняя полоса (идёт от x=0)
-    закрывала ещё и нижнюю левую дугу — угол выглядел квадратным.
+    закрывала ещё и нижнюю левую дугу — угол выглядел квадратным (Б3.1, Б3.2).
     Слой лежит выше полос, рисует только контур и мышь не перехватывает:
     ползунки, края окна и панель работают как раньше.
     """
@@ -282,9 +285,9 @@ class _FrameLayer(QWidget):
         # совпадает с формой окна (то же скругление, те же координаты), внутренний
         # — на 1 px внутрь. Штрих по середине края ложился на сглаженную кромку
         # окна и на углах распадался на полупрозрачные точки — угол выглядел
-        # «погрызенным». Цвет — светлый токен
+        # «погрызенным» (правка по физпроверке 07.11). Цвет — светлый токен
         # LINE, а не полупрозрачный MUTED из мока: иначе окно NAVY сливалось
-        # с фоном рабочего стола.
+        # с фоном рабочего стола (баг 24.10).
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         border = QColor(theme.LINE)
@@ -320,46 +323,50 @@ class PinWindow(AnnotationCanvas):
         self._overlay = overlay  # куда возвращает кнопка «Пин»
         # состояние захвата — копия ссылок (живёт независимо от оверлея)
         self._snapshot = overlay._snapshot
+        self._snapshot_origin = overlay._snapshot_origin
+        self._screen = overlay._screen
         self._selection = overlay._selection
         self._objects = overlay._objects
         self._history = overlay._history
         self._scale_percent = overlay._scale_percent
         self._ann_color = overlay._ann_color
         self._saved_path = overlay._saved_path  # один захват — один файл
+        self._mosaicked = overlay._mosaicked
+        self._blur_dirty = overlay._blur_dirty
 
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.WindowStaysOnTopHint
             # БЕЗ Qt.Tool: окно видно на панели задач — клик по значку
-            # сворачивает/восстанавливает (17.10:
+            # сворачивает/восстанавливает (правка 17.10:
             # «свернул → поработал → вернулся к скрину»)
         )
-        # фокус у рабочего приложения при появлении не отнимаем;
+        # фокус у рабочего приложения при появлении не отнимаем ;
         # по клику окно активируется обычно — клавиши работают
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         # из-за WA_ShowWithoutActivating окно никогда не активно, а тултипы
         # Qt показывает только детям активного окна — разрешаем явно.
         # ВАЖНО: атрибут ставится на ОКНО, не на виджет с тултипом
-        # (док. Qt, свойство toolTip)
+        # (док. Qt, свойство toolTip; баг-репорт 17.10)
         self.setAttribute(Qt.WidgetAttribute.WA_AlwaysShowToolTips)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         # скруглённые углы окна: фон рисуем сами (rounded), за пределами —
-        # прозрачно (решение 24.10: «скругление на 4 внешних углах»)
+        # прозрачно (правка 24.10: «скругление на 4 внешних углах»)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
 
         self._titlebar = TitleBar(self)
         self._panel = PinPanel(self)
         self._panel.triggered.connect(self._on_panel_action)
         self._wire_popups()
-        # геометрия вьюпорта — до первых update(): по ним считается позиция
-        # плавающей кнопки цвета, которая синхронизируется на update()
-        self._header_h = 0  # высота шапки (титул + панель + поля), в open()
+        # геометрия вьюпорта — до первых update: по ним считается позиция
+        # плавающей кнопки цвета, которая синхронизируется на update
+        self._header_h = 0  # высота шапки (титул + панель + поля), в open
         self._zoom = 1.0
         self._offset = (0.0, 0.0)  # левый верх вьюпорта в масштаб. px кадра
         self._maximized = False  # развёрнуто на весь экран (кнопка ▢ шапки)
         self._normal_geom = None  # геометрия до разворачивания
 
-        # полосы прокрутки вьюпорта: видны только когда кадр
+        # полосы прокрутки вьюпорта (список доработок): видны только когда кадр
         # больше окна по оси, кадр под ними не рисуется (вьюпорт ужимается)
         self._syncing_bars = False  # защита от рекурсии valueChanged ↔ offset
         self._vbar = _ScrollBar(Qt.Orientation.Vertical, self)
@@ -369,7 +376,7 @@ class PinWindow(AnnotationCanvas):
             bar.hide()
         self._vbar.valueChanged.connect(self._on_vscroll)
         self._hbar.valueChanged.connect(self._on_hscroll)
-        # окантовка окна — отдельным слоем выше полос
+        # окантовка окна — отдельным слоем выше полос (Б3.1, Б3.2)
         self._border = _FrameLayer(self)
         # синхронизируем кнопки с состоянием из оверлея
         self._panel.button("resize").set_badge(f"{self._scale_percent}%")
@@ -377,6 +384,10 @@ class PinWindow(AnnotationCanvas):
 
         self._win_drag = None  # (режим, ручка, стартовый rect, стартовый глобал)
         self._drag_handle = -1  # ручка рамки выделения при _DRAG_FRAME_RESIZE
+        self._stable_size = None  # размер окна, заданный пользователем (logical)
+        self._app_resize = False  # размер меняет само приложение
+        self._restoring_size = False  # защита от рекурсии при возврате эталона
+        self._restore_scheduled = False  # отложенный возврат уже назначен
 
         # микроанимация появления/исчезновения (150–250 мс)
         self._fade = QPropertyAnimation(self, b"windowOpacity", self)
@@ -401,7 +412,7 @@ class PinWindow(AnnotationCanvas):
                  int(sg.height() * viewport.MAX_FILL) - self._header_h)
         vw, vh, self._zoom, self._offset = viewport.initial_view(
             self._selection, (fw, fh), avail)
-        # минимум окна: вся панель должна помещаться ( не обрезать)
+        # минимум окна: вся панель должна помещаться (не обрезать)
         min_w = max(_MIN_W, self._panel.width() + _HEADER_MARGIN * 2)
         min_h = max(_MIN_H, self._header_h + 40)
         self.setMinimumSize(min_w, min_h)
@@ -409,7 +420,8 @@ class PinWindow(AnnotationCanvas):
         h = max(vh + self._header_h, min_h)
         x = sg.x() + (sg.width() - w) // 2
         y = sg.y() + (sg.height() - h) // 2
-        self.setGeometry(x, y, w, h)
+        self._apply_geometry(x, y, w, h)
+        self._remember_user_size()
         # финальный кламп прокрутки под фактический вьюпорт
         self._offset = viewport.clamp_offset(
             self._offset, self._view_size(), self._content_size())
@@ -448,7 +460,7 @@ class PinWindow(AnnotationCanvas):
         self._vbar.setGeometry(bars.view_w, self._header_h, _BAR, view_h)
         # левый конец нижней полосы тоже не доходит до угла на _GRIP: иначе
         # прямоугольная полоса закрашивает скруглённый нижний левый угол
-        # а маска по контуру резала её ступеньками — угол выглядел
+        # (Б3.2), а маска по контуру резала её ступеньками — угол выглядел
         # «погрызенным». Стык не виден: дорожка того же цвета, что фон окна
         self._hbar.setGeometry(_GRIP, self._header_h + bars.view_h,
                                max(0, view_w - _GRIP), _BAR)
@@ -465,7 +477,7 @@ class PinWindow(AnnotationCanvas):
             bar.setValue(value)
         self._syncing_bars = False
         # слой окантовки — во всю площадь окна и поверх полос: иначе правый,
-        # нижний сегменты рамки и нижний левый угол пропадают под ними
+        # нижний сегменты рамки и нижний левый угол пропадают под ними (Б3.1)
         self._border.setGeometry(self.rect())
         self._vbar.raise_()
         self._hbar.raise_()
@@ -504,28 +516,122 @@ class PinWindow(AnnotationCanvas):
         self._titlebar.raise_()
         self._panel.raise_()
 
-    # --- свернуть / развернуть / закрыть (шапка, 17.10) ---
+    # --- свернуть / развернуть / закрыть (шапка, правка 17.10) ---
 
     def is_maximized(self):
         return self._maximized
 
     def toggle_maximize(self):
         """Развернуть на весь экран / восстановить (своя кнопка ▢, без
-        Aero Snap не делаем). В развёрнутом виде края и таскание
+        Aero Snap — non-goal). В развёрнутом виде края и таскание
         отключены, как у обычных окон."""
         if self._maximized:
             if self._normal_geom is not None:
-                self.setGeometry(self._normal_geom)
+                self._apply_geometry(*self._normal_geom.getRect())
             self._maximized = False
+            # развёрнутое состояние снято — эталон снова размер пользователя
+            self._remember_user_size()
         else:
             screen = QGuiApplication.screenAt(
                 self.geometry().center()) or QGuiApplication.primaryScreen()
             self._normal_geom = self.geometry()
-            self.setGeometry(screen.availableGeometry())
+            # флаг до setGeometry: иначе возврат эталона отменит разворачивание
             self._maximized = True
+            self._apply_geometry(*screen.availableGeometry().getRect())
         self._titlebar.set_maximized(self._maximized)
 
+    def _remember_user_size(self):
+        """Зафиксировать текущий размер как заданный пользователем."""
+        self._stable_size = self.size()
+
+    def _apply_geometry(self, *rect):
+        """Геометрия по решению приложения — защита размера не вмешивается."""
+        self._app_resize = True
+        try:
+            self.setGeometry(*rect)
+        finally:
+            self._app_resize = False
+
+    def set_user_size(self, width, height):
+        """Задать размер окна как пользовательский (для программных сценариев)."""
+        self._app_resize = True
+        try:
+            self.resize(width, height)
+        finally:
+            self._app_resize = False
+        self._remember_user_size()
+
+    def _restore_user_size(self):
+        """Любой resize, который приложение не заказывало, не должен менять
+        размер, заданный пользователем.
+
+        По физическому журналу 11.12 (экраны 125 % и 100 %) окно на экране
+        125 % растёт на ×1,25 за каждое событие: 896×490 → 31849×17444, при
+        этом devicePixelRatioF окна остаётся 1.0. Признак «масштаб
+        изменился» для защиты непригоден — размер ведёт платформа, и отличить
+        её можно только по собственному флагу приложения.
+
+        Эталон меняет только пользователь: ресайз за край/угол, снятие
+        развёрнутого состояния и явный set_user_size.
+        """
+        if self._restoring_size:
+            # идёт возврат эталона: транзитный размер платформы раскладку не
+            # трогает, иначе offset уезжает под большое окно и не возвращается
+            return self.size() != self._stable_size
+        if self._app_resize:
+            return False
+        if self._stable_size is None or self._maximized:
+            return False
+        if self._win_drag is not None and self._win_drag[0] == _DRAG_WIN_RESIZE:
+            return False  # размер ведёт пользователь, эталон обновляет drag
+        if self.size() == self._stable_size:
+            return False
+        if self._restore_scheduled:
+            return True  # ждём отложенный возврат, раскладку не трогаем
+        if self._titlebar._drag_origin is not None:
+            # Перенос за шапку: синхронный возврат посреди переноса дёргает
+            # окно (журнал 11.12: окно не уходило левее x≈-82). Откладываем
+            # возврат до конца цикла платформы. Страховка — если размер ушёл
+            # дальше 4× пользовательского, возвращаем сразу.
+            if (self.width() > self._stable_size.width() * 4
+                    or self.height() > self._stable_size.height() * 4):
+                pass
+            else:
+                self._schedule_size_restore()
+                return True
+        self._restoring_size = True
+        try:
+            self.resize(self._stable_size)
+        finally:
+            self._restoring_size = False
+        return True
+
+    def _schedule_size_restore(self):
+        """Назначить возврат размера после текущего цикла событий платформы."""
+        if self._restore_scheduled:
+            return
+        self._restore_scheduled = True
+        QTimer.singleShot(0, self._apply_scheduled_restore)
+
+    def _apply_scheduled_restore(self):
+        """Вернуть размер пользователя и продолжить перенос от текущей точки."""
+        self._restore_scheduled = False
+        if self._stable_size is None or self._maximized:
+            return
+        if self.size() == self._stable_size:
+            return
+        self._restoring_size = True
+        try:
+            self.resize(self._stable_size)
+        finally:
+            self._restoring_size = False
+        if self._titlebar._drag_origin is not None:
+            # опора переноса — от текущей позиции окна и курсора
+            self._titlebar._drag_origin = QCursor.pos()
+
     def resizeEvent(self, event):
+        if self._restore_user_size():
+            return  # вложенное событие от нашего resize пройдёт полным путём
         # ресайз = вьюпорт (решение 15.10): зум не меняем, клампим прокрутку
         self._commit_text()  # поле ввода не должно «отставать» от кадра
         self._offset = viewport.clamp_offset(
@@ -575,11 +681,11 @@ class PinWindow(AnnotationCanvas):
         return Qt.CursorShape.ArrowCursor
 
     def _inside_cursor(self):
-        # рамку в пин-окне можно двигать, как в оверлее (17.10)
+        # рамку в пин-окне можно двигать, как в оверлее (правка 17.10)
         return Qt.CursorShape.SizeAllCursor
 
-    # --- рамка выделения в окне: двигается и тянется
-    # (в оверлей возвращаться ради правки рамки не нужно) ---
+    # --- рамка выделения в окне: двигается и тянется (правка
+    # 17.10 — в оверлей возвращаться ради правки рамки не нужно) ---
 
     def _frame_bounds(self):
         return 0, 0, *self._frame_size()
@@ -639,6 +745,9 @@ class PinWindow(AnnotationCanvas):
         if x >= w - _GRIP and y >= h - _GRIP:
             return 4  # правый-нижний угол: полосы до него не доходят
         top = y < _EDGE and (x < _CORNER or x >= w - _CORNER)
+        # шапка — зона таскания окна: ресайз здесь только за верхние углы
+        if y < self._header_h and not top:
+            return None
         left = x < _EDGE or (y < _EDGE and x < _CORNER)
         right = x >= w - _EDGE or (y < _EDGE and x >= w - _CORNER)
         bottom = y >= h - _EDGE
@@ -687,13 +796,17 @@ class PinWindow(AnnotationCanvas):
                     start, handle, (gp.x(), gp.y()),
                     _virtual_geometry().getRect(),
                     min_size=(self.minimumWidth(), self.minimumHeight()))
-                self.setGeometry(*rect)
+                self._apply_geometry(*rect)
+                # эталон обновляет только сам drag — не платформенный resize
+                self._remember_user_size()
             return
         super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event):
         if self._win_drag is not None:
             self._win_drag = None
+            # платформенный resize во время drag не должен остаться в окне
+            self._restore_user_size()
             return
         super().mouseReleaseEvent(event)
 
@@ -742,8 +855,9 @@ class PinWindow(AnnotationCanvas):
         action, self._closing = self._closing, None
         self.hide()
         self.setWindowOpacity(1.0)
-        if action == "unpin":
-            self._overlay.restore_from(self)
+        if action == "unpin" and not self._overlay.restore_from(self):
+            self.show()
+            return
         self.close()
 
     # --- отрисовка ---
@@ -755,7 +869,7 @@ class PinWindow(AnnotationCanvas):
         # этим контуром, иначе кадр закроет скругления
         r = _RADIUS
         # заливка — во все пиксели окна: окантовка идёт по крайним пикселям
-        # (window_border, inset 0.5), и у них должен быть фон окна
+        # (window_border, inset 0.5), и у них должен быть фон окна (Б3.1)
         w, h = self.width(), self.height()
         shape = QPainterPath()
         shape.addRoundedRect(0, 0, w, h, r, r)
@@ -766,7 +880,7 @@ class PinWindow(AnnotationCanvas):
         vw, vh = self._view_size()
         painter.save()
         # IntersectClip: иначе заменит клип-контур скругления, и кадр
-        # перекроет углы (верх круглый, низ квадратный)
+        # перекроет углы (верх круглый, низ квадратный — баг 24.10)
         painter.setClipRect(0, self._header_h, vw, vh,
                             Qt.ClipOperation.IntersectClip)
         painter.translate(-self._offset[0], -self._offset[1] + self._header_h)
@@ -779,7 +893,7 @@ class PinWindow(AnnotationCanvas):
             for obj in self._objects:
                 if obj["type"] == "blur":
                     rect = QRect(*obj["rect"])
-                    painter.drawImage(rect, mosaicked, rect)
+                    painter.drawImage(rect, mosaicked, self._physical_rect(rect))
         self._paint_objects(painter)
         self._paint_in_progress(painter)
         # блюр, который тащат, рисуем превью — без пересчёта мозаики
@@ -794,7 +908,7 @@ class PinWindow(AnnotationCanvas):
         painter.restore()
 
         if self._selection is not None:
-            # ручки рамки — видимые, как в оверлее (17.10:
+            # ручки рамки — видимые, как в оверлее (правка 17.10:
             # без отрисовки нащупывался только уголок); рисуются в координатах
             # окна, чтобы не сжиматься зумом
             painter.setPen(QPen(QColor(theme.NAVY), 1))
@@ -806,12 +920,12 @@ class PinWindow(AnnotationCanvas):
             self._paint_size_badge(painter)
         # клип-контур скругления снимаем здесь: ручки рамки и плашка размеров
         # у края не должны обрезаться (правка 24.10). Сама окантовка окна
-        # живёт в слое _FrameLayer — он выше полос прокрутки
+        # живёт в слое _FrameLayer — он выше полос прокрутки (Б3.1, Б3.2)
         painter.restore()
         painter.end()
 
     def _paint_size_badge(self, painter):
-        """Плашка размеров у рамки (правила оверлея, ): шапка окна
+        """Плашка размеров у рамки (правила оверлея): шапка окна
         всегда «панель сверху» — плашка рисуется у нижней грани рамки;
         не влезает — над рамкой; кламп в пределы окна."""
         x, y, w, h = self._selection

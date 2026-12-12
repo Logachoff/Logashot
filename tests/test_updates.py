@@ -30,7 +30,7 @@ def app():
 @pytest.fixture(autouse=True)
 def portable_settings(tmp_path, monkeypatch):
     """Настройки в tmp на каждый тест: проверка обновлений теперь пишет
-    результат, и реестр пользователя трогать нельзя."""
+    результат, и реестр трогать нельзя."""
     import settings as s
 
     monkeypatch.setattr(s, "_app_dir", lambda: tmp_path)
@@ -238,7 +238,7 @@ def test_about_download_opens_releases_page(app, current, monkeypatch):
 ])
 def test_about_renders_result_states(app, current, monkeypatch, fixed_now,
                                      payload, state, found):
-    """Строка карточки: состояние + версия + время."""
+    """Строка карточки — формат : состояние + версия + время."""
     _mock_fetch(monkeypatch, lambda done: done(payload, None))
     dlg = about.AboutDialog()
     try:
@@ -251,8 +251,9 @@ def test_about_renders_result_states(app, current, monkeypatch, fixed_now,
 
 
 def test_actual_state_shows_server_version(app, current, monkeypatch, fixed_now):
-    """«Актуальная версия» показывает, какую версию реально отдал сервер:
-    номер виден и в карточке, и в тосте.
+    """: «актуальная версия» показывает, какую версию реально отдал сервер.
+
+    Факт без данных владелец считает обманом: видно и в карточке, и в тосте.
     """
     _mock_fetch(monkeypatch, lambda done: done({"tag_name": "v0.3.2"}, None))
     dlg = about.AboutDialog()

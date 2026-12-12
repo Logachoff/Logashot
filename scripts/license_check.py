@@ -1,8 +1,8 @@
-"""license_check.py — проверка зависимостей по лицензиям.
+"""license_check.py — проверка зависимостей по лицензиям (Г5).
 
 Белый список: PySide6 (LGPL), keyboard (MIT), pywin32 (PSF),
 PyWinRT — winrt-runtime и проекции winrt-Windows.* (MIT, OCR с 0.3.0).
-Другие пакеты в requirements — FORBIDDEN (стоп-сигнал, спрашивать автора).
+Другие пакеты в requirements — FORBIDDEN (стоп-сигнал, спрашивать).
 Правила: только permissive; LGPL — как библиотека без модификации.
 """
 
@@ -13,7 +13,7 @@ _KNOWN = {
     "PySide6": ("LGPL-3.0", "REVIEW"),
     "keyboard": ("MIT", "OK"),
     "pywin32": ("PSF", "OK"),
-    # Windows.Media.Ocr из Python: проекции WinRT, лицензия MIT.
+    # Windows.Media.Ocr из Python : проекции WinRT, лицензия MIT.
     # winsdk — предыдущее имя той же библиотеки (нет колёс для Python 3.14).
     "winrt-runtime": ("MIT", "OK"),
     "winrt-Windows.Foundation": ("MIT", "OK"),

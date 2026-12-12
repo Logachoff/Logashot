@@ -1,12 +1,12 @@
-"""P0-тесты спецификации панели (спека v0.2).
+"""P0-тесты спецификации панели (мок v2.13, спека v0.2).
 
 Порядок и состав кнопок (21 кнопка: 20 из v0.2 — select/marker/hl/frame —
-и «Открыть файл» после «папки»),
+и «Открыть файл» из после «папки»),
 флаги весов (accent только «Копировать», ghost — редкие действия без
 пина: заметность пина, решение 24.10, dimmed-заглушек нет — OCR с 0.3.0
 обычный инструмент), один ряд
-в пин-окне полного размера. Легко сломать
-правкой panel_spec(), дорого заметить глазами.
+в пин-окне полного размера (правка 17.10). Легко сломать
+правкой panel_spec, дорого заметить глазами.
 """
 
 import sys
@@ -66,7 +66,7 @@ def test_weights_accent_only_copy():
 def test_weights_ghost_set():
     ghosts = {item[0] for item in panel.panel_spec() if item and item[2].get("ghost")}
     assert ghosts == GHOST_BUTTONS
-    # «Пин» — обычного веса, как инструменты
+    # «Пин» — обычного веса, как инструменты (решение 24.10)
     assert not _flags("pin").get("ghost")
     assert not _flags("pin").get("accent")
     # остальные обычные кнопки — без флагов веса
@@ -107,7 +107,7 @@ def test_pin_panel_single_row_same_size(qapp):
     for name in EXPECTED_ORDER:
         if name is not None:
             assert pp.button(name) is not None, name
-    # размеры — как у панели захвата
+    # размеры — как у панели захвата (правка 17.10)
     assert pp.button("copy").width() == _BTN
     assert pp.button("save").width() == _BTN
     assert pp.button("pin").width() == _BTN
@@ -130,7 +130,7 @@ def test_panel_actual_width(qapp):
 
 def test_pin_button_toggled_in_pin_panel(qapp):
     # в пин-окне «Пин» — переключатель обратно: свой тултип и нажатый вид
-    # на панели пин-окна; на панели захвата — обычная кнопка
+    # (правка 17.10); на панели захвата — обычная кнопка
     pp = panel.PinPanel(None)
     pin_btn = pp.button("pin")
     assert pin_btn.toolTip() == "Снять с пина — вернуться к захвату"

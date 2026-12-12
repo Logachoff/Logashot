@@ -1,4 +1,4 @@
-"""P1: «В почту» не зависает без MAPI."""
+"""P1: «В почту» не зависает без MAPI (баг 2 dogfooding)."""
 
 import sys
 import time

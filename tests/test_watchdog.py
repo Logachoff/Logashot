@@ -1,4 +1,4 @@
-"""Heartbeat, watchdog и переустановка хуков — без реального перехвата.
+""": heartbeat, watchdog и переустановка хуков — без реального перехвата.
 
 Windows молча снимает WH_KEYBOARD_LL, если колбэк не уложился в
 LowLevelHooksTimeout, а поток слушателя keyboard при этом жив и молчит.
@@ -20,7 +20,7 @@ from hotkey import watchdog_reason
 
 @pytest.fixture
 def portable_settings(tmp_path, monkeypatch):
-    """Настройки в tmp (портативный режим), чтобы не трогать реестр пользователя."""
+    """Настройки в tmp (портативный режим), чтобы не трогать реестр."""
     monkeypatch.setattr(s, "_app_dir", lambda: tmp_path)
     (tmp_path / "portable").touch()
     s.reset_store()
@@ -212,7 +212,7 @@ def _tap_combo(matcher, mod_scan=56, key_scan=44):
 
 def test_trigger_counter_visible_in_heartbeat_log(portable_settings, mocked_keyboard,
                                                   log_file, monkeypatch):
-    """Счётчик срабатываний в логе: по нему пользователь проверяет, что хоткей
+    """Счётчик срабатываний в логе: по нему владелец проверяет, что хоткей
     срабатывает ровно один раз на нажатие (двойные срабатывания видны)."""
     monkeypatch.setattr(hotkey, "HEARTBEAT_LOG_SEC", 0.0)  # строка на каждом тике
     s.set_capture_hotkey("alt+z")
@@ -221,7 +221,7 @@ def test_trigger_counter_visible_in_heartbeat_log(portable_settings, mocked_keyb
     listener.triggered.connect(lambda: fired.append(True))
     listener.reload()
 
-    # действие дёргает свой матчер: два нажима — два срабатывания
+    # действие дёргает свой матчер : два нажима — два срабатывания
     matcher = next(cb for cb, _ in mocked_keyboard["hooks"]
                    if isinstance(cb, hotkey._ComboHook))
     _tap_combo(matcher)

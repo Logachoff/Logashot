@@ -1,4 +1,4 @@
-"""Последняя проверка обновлений на карточке «О программе».
+""", часть 2: последняя проверка обновлений на карточке (список доработок).
 
 Результат каждой завершённой проверки ложится в настройки (одна строка
 «состояние|версия|метка»), карточка «О программе» показывает его при
@@ -28,7 +28,7 @@ def app():
 
 @pytest.fixture
 def portable(tmp_path, monkeypatch):
-    """Настройки в tmp: реестр пользователя тесты не трогают."""
+    """Настройки в tmp: реестр тесты не трогают."""
     monkeypatch.setattr(s, "_app_dir", lambda: tmp_path)
     (tmp_path / "portable").touch()
     s.reset_store()
@@ -156,18 +156,20 @@ def test_new_check_overwrites_card_and_settings(portable, app, fixed_now,
     dlg = about.AboutDialog()
     try:
         assert "0.5.1" in dlg.result_label.text()
+        # версия сервера должна быть выше версии приложения, иначе ответ
+        # будет «актуальная», а не «доступна новее» (проверка 0.6.0)
         monkeypatch.setattr(updates, "_fetch_json",
-                            lambda url, done: done({"tag_name": "v0.6.0"}, None))
+                            lambda url, done: done({"tag_name": "v0.7.0"}, None))
         dlg.check_button.click()
         assert dlg.result_label.text() == (
-            "Доступна v0.6.0 · проверено 01.12.2026 16:00")
-        assert s.last_update_check() == (updates.NEWER, "0.6.0", MOMENT)
+            "Доступна v0.7.0 · проверено 01.12.2026 16:00")
+        assert s.last_update_check() == (updates.NEWER, "0.7.0", MOMENT)
     finally:
         dlg.close()
 
     # карточка переоткрыта (новый экземпляр читает настройки) — строка новая
     fresh = about.AboutDialog()
     try:
-        assert "0.6.0" in fresh.result_label.text()
+        assert "0.7.0" in fresh.result_label.text()
     finally:
         fresh.close()

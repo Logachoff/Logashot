@@ -18,7 +18,7 @@ import updates
 class TrayIcon(QSystemTrayIcon):
     """Трей: ЛКМ = захват (как PrtScr), ПКМ = меню.
 
-    Порядок меню: «Снять скриншот» → «Сохранить
+    Порядок меню (+ v0.2 + + 0.4.0): «Снять скриншот» → «Сохранить
     все экраны» → «Проверить обновления» → «Настройки» → «О программе» →
     «Выход». «Сохранить все экраны» — тихий захват без оверлея (та же
     механика, что хоткей Shift+PrtScr); «Настройки» открывает то же окно,
@@ -140,7 +140,7 @@ def _fill_settings_window(win):
     win.set_quiet_hotkey_label(hotkey.combo_label(settings.quiet_hotkey()))
     win.set_suppress_prtscr(settings.suppress_prtscr())
     win.set_autostart(settings.autostart_enabled())
-    win.set_format(settings.file_format())  # формат файла png/jpg
+    win.set_format(settings.file_format())  # : формат файла png/jpg
     win.set_language(settings.language())
 
 

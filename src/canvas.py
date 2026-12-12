@@ -8,7 +8,7 @@
 
 Подкласс обязан:
 - заполнить self._snapshot (QPixmap полного кадра) и self._selection;
-- создать self._panel и вызвать self._wire_popups();
+- создать self._panel и вызвать self._wire_popups;
 - переопределить хуки: _finish, _pin_action, _toast_anchor, _to_frame,
   _to_view, _tol, _view_font_size, _press_chrome, _press_inside_idle,
   _press_outer, _chrome_drag_move, _chrome_drag_release, _hover_chrome,
@@ -61,13 +61,13 @@ from toast import Toast
 
 _CLICK_TOL = 12  # сдвиг мыши, до которого драг считается кликом, px.
 # Было 4 px: у части мышей клик превращается в микродраг на 5–10 px,
-# и клик инструментом «текст/номер» молча гас («кружок
+# и клик инструментом «текст/номер» молча гас (баг 25.10: «кружок
 # не ставится внутри рамки» — курсор-перекрестье есть, объекта нет).
 DASH = 4  # длина штриха рамки, px (чередование акцент/белый)
 HANDLE_HALF = 4  # половина стороны ручки рамки выделения, px
-OCR_MIN = 8  # регион меньше — мусорный drag, OCR не запускаем 
+OCR_MIN = 8  # регион меньше — мусорный drag, OCR не запускаем
 CHIP_GAP = 10  # зазор между плавающей кнопкой цвета и рамкой объекта, px
-#: больше половины стороны ручки — кнопка не липнет к угловой ручке
+# : больше половины стороны ручки — кнопка не липнет к угловой ручке
 
 _FADE_MS = animations._FADE_MS  # единый тайминг (animations.py)
 # Режимы драга объектов аннотаций (общие). Подклассы добавляют свои
@@ -88,20 +88,20 @@ _FADE_MS = animations._FADE_MS  # единый тайминг (animations.py)
 # Инструменты разметки панели (подсветка активного на панели, клавиши)
 TOOLS = ("select", "arrow", "text", "blur", "marker", "hl", "frame", "ocr")
 
-# Курсор-стрелка над каждой ручкой (нумерация geometry: 0=TL .. 7=L);
+# Курсор-стрелка над каждой ручкой (нумерация geometry: 0=TL.. 7=L);
 # используется и рамкой выделения, и краями пин-окна
 HANDLE_CURSORS = (
-    Qt.CursorShape.SizeFDiagCursor,  # 0 TL  ↘
-    Qt.CursorShape.SizeVerCursor,    # 1 T   ↕
-    Qt.CursorShape.SizeBDiagCursor,  # 2 TR  ↗
-    Qt.CursorShape.SizeHorCursor,    # 3 R   ↔
-    Qt.CursorShape.SizeFDiagCursor,  # 4 BR  ↘
-    Qt.CursorShape.SizeVerCursor,    # 5 B   ↕
-    Qt.CursorShape.SizeBDiagCursor,  # 6 BL  ↗
-    Qt.CursorShape.SizeHorCursor,    # 7 L   ↔
+    Qt.CursorShape.SizeFDiagCursor,  # 0 TL ↘
+    Qt.CursorShape.SizeVerCursor,    # 1 T ↕
+    Qt.CursorShape.SizeBDiagCursor,  # 2 TR ↗
+    Qt.CursorShape.SizeHorCursor,    # 3 R ↔
+    Qt.CursorShape.SizeFDiagCursor,  # 4 BR ↘
+    Qt.CursorShape.SizeVerCursor,    # 5 B ↕
+    Qt.CursorShape.SizeBDiagCursor,  # 6 BL ↗
+    Qt.CursorShape.SizeHorCursor,    # 7 L ↔
 )
 
-# Курсор над угловыми ручками прямоугольных инструментов:
+# Курсор над угловыми ручками прямоугольных инструментов :
 # 0=ЛВ ↘, 1=ПВ ↗, 2=ПН ↘, 3=ЛН ↗ — индексы HANDLE_CURSORS
 CORNER_CURSORS = (
     HANDLE_CURSORS[0], HANDLE_CURSORS[2], HANDLE_CURSORS[4], HANDLE_CURSORS[6],
@@ -148,16 +148,16 @@ class AnnotationCanvas(QWidget):
         self._blur_dirty = True  # кэш мозаики надо пересчитать
         self._drag_blur_idx = None  # индекс блюра, который сейчас тащат (превью, не пересчёт)
 
-        # Панель и попапы создаёт подкласс, затем вызывает _wire_popups()
+        # Панель и попапы создаёт подкласс, затем вызывает _wire_popups
         self._panel = None
         self._popups = {}
-        # Плавающая кнопка цвета у выбранного объекта: квадрат текущего
+        # Плавающая кнопка цвета у выбранного объекта : квадрат текущего
         # цвета снаружи рамки; клик открывает тот же попап цвета
         self._color_chip = ObjectColorButton(self)
         self._color_chip.clicked.connect(self._on_color_chip_clicked)
         self._color_chip.hide()
         self._scale_percent = 100  # пресет масштаба сохраняемого файла
-        # файл текущего захвата: путь помним с момента записи,
+        # файл текущего захвата : путь помним с момента записи,
         # по нему работает кнопка «Открыть файл»; живёт до конца захвата
         self._saved_path = None
         self._toast = None  # живой тост (окно отдельное, переживает холст)
@@ -168,7 +168,7 @@ class AnnotationCanvas(QWidget):
         self._ocr.finished.connect(self._on_ocr_finished)
         self._ocr.failed.connect(self._on_ocr_failed)
 
-        # Клавиши: QShortcut — работают и при фокусе на кнопках
+        # Клавиши : QShortcut — работают и при фокусе на кнопках
         # панели/попапов (тот же топ-левел). Пока редактируется текстовая
         # аннотация, все они отключены — буквы и Enter уходят в поле ввода
         # (принцип из Горячие_клавиши_проект.md).
@@ -211,6 +211,8 @@ class AnnotationCanvas(QWidget):
         self._popups["settings"].hotkey_chosen.connect(self._on_hotkey_chosen)
         self._popups["settings"].quiet_hotkey_chosen.connect(self._on_quiet_hotkey_chosen)
         self._popups["settings"].suppress_toggled.connect(self._on_suppress_toggled)
+        from tray import _apply_autostart
+        self._popups["settings"].autostart_toggled.connect(_apply_autostart)
         for popup in self._popups.values():
             popup.hide()
         for widget in (self._panel, *self._popups.values()):
@@ -244,7 +246,16 @@ class AnnotationCanvas(QWidget):
         return Qt.CursorShape.CrossCursor
 
     def _frame_size(self):
-        return self._snapshot.width(), self._snapshot.height()
+        dpr = self._snapshot.devicePixelRatio()
+        return round(self._snapshot.width() / dpr), round(self._snapshot.height() / dpr)
+
+    def _physical_rect(self, rect):
+        """Logical/device-independent rect кадра → физические пиксели snapshot."""
+        if not isinstance(rect, QRect):
+            rect = QRect(*rect)
+        dpr = self._snapshot.devicePixelRatio()
+        return QRect(round(rect.x() * dpr), round(rect.y() * dpr),
+                     round(rect.width() * dpr), round(rect.height() * dpr))
 
     # Хуки, которые подкласс обязан наполнить поведением
     def _press_chrome(self, pos_view):
@@ -269,7 +280,7 @@ class AnnotationCanvas(QWidget):
         """Хук: закрыть своё окно, если оно перекрывает проводник."""
 
     def _finish(self):
-        """Выход из холста: оверлей — cancel(), пин-окно — close."""
+        """Выход из холста: оверлей — cancel, пин-окно — close."""
         raise NotImplementedError
 
     def _pin_action(self):
@@ -295,7 +306,7 @@ class AnnotationCanvas(QWidget):
     def _sync_color_chip(self):
         """Показать/спрятать кнопку цвета по текущему выбору.
 
-        Условия: только цветные инструменты, всегда снаружи bbox,
+        Условия : только цветные инструменты, всегда снаружи bbox,
         скрытие — лишь при реальном дефиците места вокруг объекта, гаснет
         вместе с ручками (снятие выбора).
         """
@@ -382,7 +393,7 @@ class AnnotationCanvas(QWidget):
         if self._press_selected_handles(pos):
             return
         # 2. объект под курсором: drag двигает его ВСЕГДА, даже при активном
-        #    инструменте (решение 15.10); новый объект — по пустому месту
+        # инструменте (решение 15.10); новый объект — по пустому месту
         if self._press_object(pos):
             return
         # клик мимо объектов снимает выбор
@@ -400,7 +411,7 @@ class AnnotationCanvas(QWidget):
 
     def _press_selected_handles(self, pos_view):
         """Ручки выбранного объекта: опорные точки стрелки, 4 угла
-        прямоугольных объектов (hl/frame/блюр/текст) или
+        прямоугольных объектов (hl/frame/блюр/текст, и) или
         уголок BR у номера."""
         pos = self._to_frame(pos_view)
         if self._selected is None or self._selected >= len(self._objects):
@@ -562,7 +573,7 @@ class AnnotationCanvas(QWidget):
         return True
 
     def mouseReleaseEvent(self, event):
-        perf.mark("release")  # начало интервала «отпустил → панель»
+        perf.mark("release")  # : начало интервала «отпустил → панель»
         if event.button() != Qt.MouseButton.LeftButton:
             return
         mode = self._drag_mode
@@ -585,7 +596,7 @@ class AnnotationCanvas(QWidget):
     def _obj_drag_release(self, mode, pos_view):
         """Отпускание при объектных драгах: фиксация стрелки/блюра/клика.
 
-        Поставленный объект сразу становится выбранным: ручки и
+        Поставленный объект сразу становится выбранным : ручки и
         кнопка цвета видны без клика — аннотацию почти всегда правят сразу.
         """
         pos = self._to_frame(pos_view)
@@ -614,7 +625,7 @@ class AnnotationCanvas(QWidget):
             draft, self._draft = self._draft, None
             if draft is not None:
                 # минимум — фильтр «меньше — отмена», а не подъём размера:
-                # клик с лёгким сдвигом объект не ставит
+                # клик с лёгким сдвигом объект не ставит (спека v0.2)
                 min_size = ann.HL_MIN if self._tool == "hl" else ann.FRAME_MIN
                 rect = draft["rect"]
                 if rect[2] >= min_size and rect[3] >= min_size:
@@ -801,7 +812,7 @@ class AnnotationCanvas(QWidget):
         """Активировать инструмент; повторный выбор снимает активность.
 
         Снимаем выделение объекта при смене инструмента — иначе ручки
-        выделенного объекта и рамка начинают конфликтовать .
+        выделенного объекта и рамка начинают конфликтовать (баг 8 dogfooding).
         """
         if name is not None and self._tool == name:
             name = None
@@ -812,7 +823,19 @@ class AnnotationCanvas(QWidget):
         self.setCursor(self._idle_cursor())
         self.update()
 
+    def _cancel_object_drag(self):
+        """Дискретная команда больше не должна продолжать старый объектный drag."""
+        if self._drag_mode not in (_DRAG_OBJ, _DRAG_CORNER, _DRAG_ANCHOR):
+            return
+        self._drag_mode = _DRAG_NONE
+        self._drag_anchor = None
+        self._drag_blur_idx = None
+        self._blur_dirty = True
+        self.setCursor(self._idle_cursor())
+        self.update()
+
     def _undo(self):
+        self._cancel_object_drag()
         state = self._history.undo(deepcopy(self._objects))
         if state is None:
             return  # пустой стек — клик по ↩ бездействует, как Ctrl+Z
@@ -822,6 +845,7 @@ class AnnotationCanvas(QWidget):
         self.update()
 
     def _redo(self):
+        self._cancel_object_drag()
         state = self._history.redo(deepcopy(self._objects))
         if state is None:
             return
@@ -832,6 +856,7 @@ class AnnotationCanvas(QWidget):
 
     def _delete_selected(self):
         """Del — удалить выбранную аннотацию."""
+        self._cancel_object_drag()
         if self._selected is None or self._selected >= len(self._objects):
             return
         self._push_history()
@@ -887,7 +912,7 @@ class AnnotationCanvas(QWidget):
         self._set_shortcuts_enabled(False)
 
     def _fit_editor(self, editor):
-        """Автораздвижка поля по мере ввода (16.10):
+        """Автораздвижка поля по мере ввода (правка 16.10):
         ширина следует за текстом, у правого края поле сдвигается влево."""
         width = min(max(120, editor.fontMetrics().horizontalAdvance(editor.text()) + 40),
                     self.width() - 8)
@@ -961,7 +986,7 @@ class AnnotationCanvas(QWidget):
         return super().eventFilter(obj, event)
 
     def _escape(self):
-        """Esc по уровням: попап → ввод текста → выбор/инструмент →
+        """Esc по уровням : попап → ввод текста → выбор/инструмент →
         выход из холста."""
         if self._close_popups():
             return
@@ -993,6 +1018,7 @@ class AnnotationCanvas(QWidget):
             target.set_hotkey_label(hotkey.combo_label(settings.capture_hotkey()))
             target.set_quiet_hotkey_label(hotkey.combo_label(settings.quiet_hotkey()))
             target.set_suppress_prtscr(settings.suppress_prtscr())
+            target.set_autostart(settings.autostart_enabled())
         btn = self._panel.button(name)
         top_left = btn.mapTo(self, QPoint(0, 0))
         target.adjustSize()
@@ -1023,8 +1049,8 @@ class AnnotationCanvas(QWidget):
             # кнопки-меню: своё меню переключают, чужие закрывают
             self._toggle_popup(name)
             return
-        # любое другое действие панели скрывает открытые меню
-        # (16.10: попап масштаба оставался поверх диалога сохранения)
+        # любое другое действие панели скрывает открытые меню (баг-репорт
+        # 16.10: попап масштаба оставался поверх диалога сохранения)
         self._close_popups()
         if name in ("select", "arrow", "text", "blur", "num",
                     "marker", "hl", "frame", "ocr"):
@@ -1045,12 +1071,12 @@ class AnnotationCanvas(QWidget):
             self._pin_action()
         elif name == "brand":
             # монограмма в конце панели — «О программе», как в меню трея
-            #  обе панели, панель захвата и панель пин-окна)
+            # (обе панели, панель захвата и панель пин-окна)
             show_about()
         elif name == "cancel":
             self._finish()
 
-    # --- OCR: действие, а не разметка  ---
+    # --- OCR: действие, а не разметка (часть 1) ---
 
     def _recognize_region(self, rect):
         """Распознать регион кадра: текст → в буфер, тост с числом символов.
@@ -1059,7 +1085,7 @@ class AnnotationCanvas(QWidget):
         (ocr.OcrWorker). Объект-аннотация не создаётся: в файл, буфер-кадр
         и undo-стек OCR не попадает, инструмент остаётся активным.
         """
-        self._ocr.start(self._snapshot.toImage().copy(QRect(*rect)))
+        self._ocr.start(self._snapshot.toImage().copy(self._physical_rect(rect)))
 
     def _on_ocr_finished(self, text):
         """Результат распознавания (GUI-поток): буфер + тост по гайду тона."""
@@ -1083,7 +1109,7 @@ class AnnotationCanvas(QWidget):
         self._popups["color"].set_color(hex_color)
         self._panel.button("color").set_fill_color(hex_color)
         self._popups["color"].hide()
-        # выбранному объекту цвет меняем тоже (правка undoable, )
+        # выбранному объекту цвет меняем тоже (правка undoable)
         if self._selected is not None and self._selected < len(self._objects):
             obj = self._objects[self._selected]
             if ann.has_color(obj) and obj["color"] != hex_color:
@@ -1136,8 +1162,8 @@ class AnnotationCanvas(QWidget):
     # --- золотой путь: кадр, файл, буфер, папка, почта ---
 
     def _selection_pixmap(self):
-        """Чистый кадр выделения из снимка рабочего стола."""
-        return self._snapshot.copy(QRect(*self._selection))
+        """Чистый physical crop по logical/device-independent выделению."""
+        return self._snapshot.copy(self._physical_rect(self._selection))
 
     def _render_final(self):
         """Итоговый кадр: выделение + блюр + аннотации + полоска-визитка.
@@ -1155,7 +1181,8 @@ class AnnotationCanvas(QWidget):
             for obj in self._objects:
                 if obj["type"] == "blur":
                     source = QRect(*obj["rect"]).intersected(sel)
-                    painter.drawImage(source.translated(-sx, -sy), mosaicked, source)
+                    painter.drawImage(source.translated(-sx, -sy), mosaicked,
+                                      self._physical_rect(source))
         self._paint_objects(painter, offset=(-sx, -sy), export=True)
         if settings.watermark_enabled() and watermark.fits(sw, sh):
             watermark.draw(painter, (0, 0, sw, sh))
@@ -1176,7 +1203,7 @@ class AnnotationCanvas(QWidget):
     def _save_file(self, pm):
         """Записать кадр по маске в Рисунки/LogaShot; папку создать при надобности.
 
-        Формат файла — из настроек: png по умолчанию, jpg по выбору.
+        Формат файла — из настроек : png по умолчанию, jpg по выбору.
         """
         folder = storage.shot_dir(Path.home())
         folder.mkdir(parents=True, exist_ok=True)
@@ -1260,7 +1287,7 @@ class AnnotationCanvas(QWidget):
     def _remember_saved(self, path):
         """Запомнить файл, сохранённый в этом захвате (Enter или Ctrl+S).
 
-        кнопка «Открыть файл» открывает последний
+          кнопка «Открыть файл» по варианту Б открывает последний
         скриншот папки, а этот путь нужен, когда Ctrl+S ушёл в другую папку —
         и чтобы панель сразу обновила состояние кнопки.
         """
@@ -1279,7 +1306,7 @@ class AnnotationCanvas(QWidget):
     def _update_open_file_button(self):
         """Кнопка «Открыть файл» приглушена, только когда открывать нечего.
 
-        Вариант Б: цель — последний скриншот папки, поэтому
+        Вариант Б : цель — последний скриншот папки, поэтому
         кнопка жива и в новом захвате; приглушена, если в папке нет ни одного
         нашего скриншота и в этом захвате ещё ничего не сохраняли.
         """
@@ -1305,7 +1332,7 @@ class AnnotationCanvas(QWidget):
     def _open_saved_file(self):
         """Кнопка «Открыть файл»: открыть последний сохранённый скриншот.
 
-        Вариант Б: берём самый свежий файл папки скриншотов —
+        Вариант Б : берём самый свежий файл папки скриншотов —
         включая снятый в прошлом захвате. Открывать нечего — тост-подсказка
         (ошибка = факт + выход), захват живёт.
         """
@@ -1424,7 +1451,7 @@ class AnnotationCanvas(QWidget):
         Кэш пересчитывается только когда блюры менялись (_blur_dirty) —
         перетаскивание стрелок и текста мозаику не пересчитывает.
         Блюр, который сейчас тащат, исключается из кэша и рисуется
-        отдельным превью — так drag не фризит UI .
+        отдельным превью — так drag не фризит UI (баг 5 dogfooding).
         """
         rects = [
             o["rect"] for i, o in enumerate(self._objects)
@@ -1434,8 +1461,11 @@ class AnnotationCanvas(QWidget):
             return None
         if self._blur_dirty or self._mosaicked is None:
             img = self._snapshot.toImage().convertToFormat(QImage.Format.Format_RGB32)
+            img.setDevicePixelRatio(self._snapshot.devicePixelRatio())
             for rect in rects:
-                blur.mosaic_image(img, rect, blur.block_for(rect[2], rect[3]))
+                physical = self._physical_rect(rect)
+                physical_tuple = (physical.x(), physical.y(), physical.width(), physical.height())
+                blur.mosaic_image(img, physical_tuple, blur.block_for(rect[2], rect[3]))
             self._mosaicked = img
             self._blur_dirty = False
         return self._mosaicked
@@ -1469,7 +1499,7 @@ class AnnotationCanvas(QWidget):
 
     def _paint_selection_chrome(self, painter, obj, ox=0, oy=0):
         """Ручки выбранного объекта: 3 опорные точки стрелки, 4 угла
-        прямоугольных объектов (hl/frame/блюр/текст) или
+        прямоугольных объектов (hl/frame/блюр/текст, и) или
         уголок BR у номера. У маркера ручек нет — он не ресайзится."""
         if obj["type"] == "marker":
             return
@@ -1485,67 +1515,106 @@ class AnnotationCanvas(QWidget):
         for px, py in points:
             painter.drawRect(px + ox - half, py + oy - half, half * 2, half * 2)
 
-    def _paint_arrow(self, painter, obj, ox=0, oy=0):
-        pts = [(px + ox, py + oy) for px, py in obj["pts"]]
-        pen = QPen(QColor(obj["color"]), obj["width"])
+    def _outline_pen(self, color_hex, width):
+        """Тёмная обводка для почти белых фигур: на светлом кадре их не видно."""
+        if not theme.is_light(color_hex):
+            return None
+        pen = QPen(QColor(theme.ANN_OUTLINE), width)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-        painter.setPen(pen)
-        painter.setBrush(Qt.BrushStyle.NoBrush)
+        return pen
+
+    def _paint_arrow(self, painter, obj, ox=0, oy=0):
+        pts = [(px + ox, py + oy) for px, py in obj["pts"]]
         tail, bend, tip = pts
         dx, dy = tip[0] - bend[0], tip[1] - bend[1]
         len2 = math.hypot(dx, dy)
         len1 = math.hypot(bend[0] - tail[0], bend[1] - tail[1])
-        if len1 < 0.5 or len2 < 0.5:  # вырожденная точка — рисуем как есть
-            painter.drawPolyline([QPointF(*p) for p in pts])
-            return
-        # стрелка — квадратичная кривая Безье (16.10, вид —
-        # как в прототипе): точка сгиба — управляющая, изгиб плавный целиком
-        path = QPainterPath(QPointF(*tail))
-        path.quadTo(QPointF(*bend), QPointF(*tip))
-        painter.drawPath(path)
-        # наконечник: две линии под 150° от касательной в острие — для
-        # квадратичной кривой это направление «сгиб → острие»
-        head = max(10.0, obj["width"] * 4)
-        base = math.atan2(dy, dx)
-        for sign in (1, -1):
-            angle = base + sign * math.radians(150)
-            painter.drawLine(
-                QPointF(*tip),
-                QPointF(tip[0] + head * math.cos(angle), tip[1] + head * math.sin(angle)),
-            )
+        degenerate = len1 < 0.5 or len2 < 0.5  # вырожденная точка — как есть
+
+        def stroke(pen):
+            painter.setPen(pen)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            if degenerate:
+                painter.drawPolyline([QPointF(*p) for p in pts])
+                return
+            # стрелка — квадратичная кривая Безье (правка 16.10, вид —
+            # как в прототипе): точка сгиба — управляющая, изгиб плавный целиком
+            path = QPainterPath(QPointF(*tail))
+            path.quadTo(QPointF(*bend), QPointF(*tip))
+            painter.drawPath(path)
+            # наконечник: две линии под 150° от касательной в острие — для
+            # квадратичной кривой это направление «сгиб → острие»
+            head = max(10.0, obj["width"] * 4)
+            base = math.atan2(dy, dx)
+            for sign in (1, -1):
+                angle = base + sign * math.radians(150)
+                painter.drawLine(
+                    QPointF(*tip),
+                    QPointF(tip[0] + head * math.cos(angle),
+                            tip[1] + head * math.sin(angle)),
+                )
+
+        outline = self._outline_pen(obj["color"], obj["width"] + 3)
+        if outline is not None:
+            stroke(outline)
+        pen = QPen(QColor(obj["color"]), obj["width"])
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        stroke(pen)
 
     def _paint_text(self, painter, obj, ox=0, oy=0):
         painter.save()  # шрифт объекта не должен течь наружу (баг: росла
         font = QFont(self.font())  # плашка размеров после смены кегля)
         font.setPixelSize(obj["size"])
         painter.setFont(font)
-        painter.setPen(QPen(QColor(obj["color"])))
         x, y = obj["pos"]
-        painter.drawText(x + ox, y + oy + painter.fontMetrics().ascent(), obj["text"])
+        baseline = y + oy + painter.fontMetrics().ascent()
+        outline = self._outline_pen(obj["color"], 2.0)
+        if outline is None:
+            painter.setPen(QPen(QColor(obj["color"])))
+            painter.drawText(x + ox, baseline, obj["text"])
+        else:
+            # белый текст: обводим глифы тёмным, иначе на светлом кадре пропадает
+            path = QPainterPath()
+            path.addText(x + ox, baseline, font, obj["text"])
+            painter.setPen(outline)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawPath(path)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(obj["color"]))
+            painter.drawPath(path)
         painter.restore()
 
     def _paint_marker(self, painter, obj, ox=0, oy=0):
-        """Маркер (спека v0.2): линия 3,5 px цвета аннотаций
+        """Маркер (спека v0.2, мок v2.13): линия 3,5 px цвета аннотаций
         сквозь все точки + кружок радиуса 1,75 px на каждой — визуально
         сплошной росчерк, как карандаш в Paint."""
         pts = [(px + ox, py + oy) for px, py in obj["pts"]]
         if len(pts) < 2:
             return
+        polyline = [QPointF(*p) for p in pts]
+        r = ann.MARKER_DOT_RADIUS
+
+        def stroke(pen, dot_radius):
+            painter.setPen(pen)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawPolyline(polyline)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(pen.color())
+            for px, py in pts:
+                painter.drawEllipse(QPointF(px, py), dot_radius, dot_radius)
+
+        outline = self._outline_pen(obj["color"], ann.MARKER_WIDTH + 3)
+        if outline is not None:
+            stroke(outline, r + 1.5)
         pen = QPen(QColor(obj["color"]), ann.MARKER_WIDTH)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-        painter.setPen(pen)
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.drawPolyline([QPointF(*p) for p in pts])
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(obj["color"]))
-        r = ann.MARKER_DOT_RADIUS
-        for px, py in pts:
-            painter.drawEllipse(QPointF(px, py), r, r)
+        stroke(pen, r)
 
     def _paint_hl(self, painter, obj, ox=0, oy=0):
-        """Выделение области: жёлтая полупрозрачная заливка
+        """Выделение области (спека v0.2): жёлтая полупрозрачная заливка
         + внутренняя обводка 1,5 px; цвет фиксированный, не аннотаций."""
         fill = QColor(*ann.HL_FILL)
         border = QColor(*ann.HL_BORDER)
@@ -1560,25 +1629,32 @@ class AnnotationCanvas(QWidget):
                                 ann.HL_RADIUS, ann.HL_RADIUS)
 
     def _paint_frame(self, painter, obj, ox=0, oy=0):
-        """Рамка: обводка 3 px цвета аннотаций, без заливки."""
+        """Рамка (спека v0.2): обводка 3 px цвета аннотаций, без заливки."""
+        rect = QRect(*obj["rect"]).translated(ox, oy)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        outline = self._outline_pen(obj["color"], ann.FRAME_BORDER_W + 3)
+        if outline is not None:
+            painter.setPen(outline)
+            painter.drawRoundedRect(rect, ann.FRAME_RADIUS, ann.FRAME_RADIUS)
         pen = QPen(QColor(obj["color"]), ann.FRAME_BORDER_W)
         painter.setPen(pen)
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        rect = QRect(*obj["rect"]).translated(ox, oy)
         painter.drawRoundedRect(rect, ann.FRAME_RADIUS, ann.FRAME_RADIUS)
 
     def _paint_num(self, painter, obj, ox=0, oy=0):
         painter.save()
         cx, cy = obj["pos"][0] + ox, obj["pos"][1] + oy
         r = obj["radius"]
-        painter.setPen(Qt.PenStyle.NoPen)
+        outline = self._outline_pen(obj["color"], 1.5)
+        painter.setPen(outline if outline is not None else Qt.PenStyle.NoPen)
         painter.setBrush(QColor(obj["color"]))
         painter.drawEllipse(cx - r, cy - r, r * 2, r * 2)
         font = QFont(self.font())
         font.setPixelSize(max(9, round(r * 1.1)))
         font.setBold(True)
         painter.setFont(font)
-        painter.setPen(QPen(QColor(theme.BG)))
+        # на белом бейдже цифра тёмная, иначе её не видно
+        digit = theme.ANN_OUTLINE if theme.is_light(obj["color"]) else theme.BG
+        painter.setPen(QPen(QColor(digit)))
         painter.drawText(cx - r, cy - r, r * 2, r * 2,
                          Qt.AlignmentFlag.AlignCenter, str(obj["value"]))
         painter.restore()
@@ -1623,7 +1699,7 @@ class AnnotationCanvas(QWidget):
     def _paint_dashed_frame(self, painter, rect):
         """Рамка выделения: штрих-пунктир акцент/белый (два пера со сдвигом).
 
-        Штрих выровнен по целым физическим пикселям: толщина — ровно
+        Штрих выровнен по целым физическим пикселям : толщина — ровно
         1 физ. px, координаты — по центрам пикселей. Иначе на дробном dpr
         (105/125/150%) линия в 1 логический px распыляется сглаживанием, и
         картина зависит от субпиксельной фазы ребра: левое «худеет», верх

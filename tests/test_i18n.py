@@ -1,7 +1,7 @@
-"""i18n — выбор языка (system/ru/en), .ts/.qm, применение перевода.
+""": i18n — выбор языка (system/ru/en),.ts/.qm, применение перевода.
 
 Проверяем чистым ядром (resolve), настройками (ключ language), артефактами
-(оба .ts и .qm) и реальной установкой QTranslator'а: после неё известные
+(оба.ts и.qm) и реальной установкой QTranslator'а: после неё известные
 строки интерфейса отдаются переводом.
 """
 
@@ -24,7 +24,7 @@ I18N_DIR = ROOT / "i18n"
 EN_TS = I18N_DIR / "logashot_en.ts"
 RU_TS = I18N_DIR / "logashot_ru.ts"
 
-# Критичные строки: панель, трей, тосты, диалоги, онбординг
+# Критичные строки: панель, трей, тосты, диалоги, онбординг (список из)
 CRITICAL = (
     ("panel", "Настройки"),
     ("panel", "Скопировать в буфер — Ctrl+C"),
@@ -52,7 +52,7 @@ def app():
 
 @pytest.fixture
 def portable_dir(tmp_path, app):
-    """Портативные настройки в tmp: реальный профиль пользователя не трогаем."""
+    """Портативные настройки в tmp: реальный профиль не трогаем."""
     (tmp_path / "portable").touch()
     old_app_dir = s._app_dir
     s._app_dir = lambda: tmp_path
@@ -102,7 +102,7 @@ def test_broken_language_value_falls_back_to_system(portable_dir):
     assert s.language() == "system"
 
 
-# --- (3) .ts компилируются в .qm, .qm валиден ---
+# --- (3).ts компилируются в.qm,.qm валиден ---
 
 def test_qm_files_exist_and_load(app):
     for language in ("ru", "en"):
@@ -115,11 +115,11 @@ def test_qm_files_exist_and_load(app):
 
 
 def test_ts_compile_to_qm(tmp_path):
-    """Оба .ts реально компилируются lrelease'ом в валидный .qm.
+    """Оба.ts реально компилируются lrelease'ом в валидный.qm.
 
     Spawn утилиты изредка падает с OSError WinError 50 (антивирус сканирует
     исполняемый файл под нагрузкой полного прогона; одиночный запуск чист) —
-    до трёх попыток с паузой в секунду. Skip — только когда
+    до трёх попыток с паузой в секунду (список доработок). Skip — только когда
     утилиты действительно нет: это делает _pyside_tool.
     """
     lrelease = _pyside_tool("pyside6-lrelease")
@@ -133,9 +133,9 @@ def test_ts_compile_to_qm(tmp_path):
 
 
 def _lrelease(lrelease, ts, out, attempts=3):
-    """Запустить lrelease с ретраем: OSError — сбой spawn, а не ошибка .ts.
+    """Запустить lrelease с ретраем: OSError — сбой spawn, а не ошибка.ts.
 
-    Ошибку компиляции (ненулевой код возврата) не ретраим: это дефект .ts,
+    Ошибку компиляции (ненулевой код возврата) не ретраим: это дефект.ts,
     и повтор её только замаскирует.
     """
     import subprocess
@@ -172,7 +172,7 @@ def _pyside_tool(name):
     pytest.skip(f"нет утилиты {name}")
 
 
-# --- (4) переводы критичных строк есть в обоих .ts ---
+# --- (4) переводы критичных строк есть в обоих.ts ---
 
 def _ts_messages(path):
     tree = ET.parse(path)
@@ -224,7 +224,7 @@ def test_install_ru_keeps_russian(app, portable_dir):
         i18n.install()
 
 
-# --- (6) русский .ts — эталон (identity) ---
+# --- (6) русский.ts — эталон (identity) ---
 
 def test_ru_ts_is_identity():
     tree = ET.parse(RU_TS)

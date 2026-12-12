@@ -5,8 +5,8 @@
 контекстах (например «Настройки» — панель и трей): перевод один, поэтому
 словарь плоский.
 
-Правится этот файл, а `dev/i18n_update.py` пересобирает .ts/.qm.
-Вычитку en делает К3 перед приёмкой.
+Правится этот файл, а `dev/i18n_update.py` пересобирает.ts/.qm.
+Вычитку en делает проверяющий перед приёмкой.
 """
 
 TRANSLATIONS = {
@@ -57,6 +57,8 @@ TRANSLATIONS = {
     "Файл не найден — сохраните заново": "The file is missing — save it again",
     "Не удалось открыть файл — {reason}": "Couldn't open the file — {reason}",
     "Открываю файл": "Opening the file",
+    "Водяной знак включён": "Watermark enabled",
+    "Водяной знак выключен": "Watermark disabled",
 
     # --- firstrun ---
     "LogaShot — как это работает": "LogaShot — how it works",
@@ -87,6 +89,8 @@ TRANSLATIONS = {
         "LogaShot is already running — the icon is in the tray",
     "LogaShot запущен · живёт в трее · {combo} — снять скриншот":
         "LogaShot is running · lives in the tray · {combo} — take a screenshot",
+    "Скриншот не создан — попробуйте ещё раз":
+        "Screenshot wasn't created — try again",
 
     # --- ocr ---
     "Текст не распознан": "No text recognized",
@@ -137,7 +141,10 @@ TRANSLATIONS = {
     "50% — для чатов": "50% — for chats",
     "МАСШТАБ ФАЙЛА": "FILE SCALE",
     "Красный — ошибка": "Red — error",
-    "Жёлтый — обрати внимание": "Yellow — pay attention",
+    "Оранжевый — обрати внимание": "Orange — pay attention",
+    "Зелёный — всё в порядке": "Green — all good",
+    "Тёмный — контрастный": "Dark — high contrast",
+    "Белый — для тёмного фона": "White — for dark backgrounds",
     "Синий — нейтрально": "Blue — neutral",
     "ЦВЕТ": "COLOR",
     "Цвет объекта": "Object color",
@@ -165,6 +172,7 @@ TRANSLATIONS = {
     # --- pin ---
     "Свернуть": "Minimize",
     "Развернуть во весь экран": "Maximize",
+    "Восстановить": "Restore",
     # «Закрыть» уже есть в about
 
     # --- quiet ---
@@ -181,4 +189,12 @@ TRANSLATIONS = {
     "У вас актуальная версия (v{version})":
         "You have the latest version (v{version})",
     "Выход": "Quit",
+}
+
+
+# lupdate не извлекает отдельные ветки условного выражения внутри translate.
+# Рантайм-строки остаются в canvas/pin; здесь регистрируются только их контексты.
+CONDITIONAL_MESSAGES = {
+    "canvas": ("Водяной знак включён", "Водяной знак выключен"),
+    "pin": ("Восстановить",),
 }

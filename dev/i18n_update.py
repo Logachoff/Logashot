@@ -1,14 +1,14 @@
-"""Пересобрать .ts/.qm LogaShot: lupdate → переводы → lrelease.
+"""Пересобрать.ts/.qm LogaShot : lupdate → переводы → lrelease.
 
 Источник строк — код (`QCoreApplication.translate("контекст", "строка")`),
-источник английских переводов — `dev/i18n_strings.py`. Русский .ts —
+источник английских переводов — `dev/i18n_strings.py`. Русский.ts —
 эталон: перевод = исходной строке (identity).
 
-Оба .ts пересоздаются с нуля, поэтому правки руками в .ts не живут —
-меняем `i18n_strings.py` и запускаем этот скрипт. .ts и .qm лежат в
-`i18n/` в корне репозитория: их кладёт в сборку `dev/build.py`.
+Оба.ts пересоздаются с нуля, поэтому правки руками в.ts не живут —
+меняем `i18n_strings.py` и запускаем этот скрипт..ts и.qm лежат в
+`i18n/` в корне песочницы: их кладёт в сборку `dev/build.py`.
 
-Запуск из корня репозитория: python dev/i18n_update.py
+Запуск из корня песочницы: python dev/i18n_update.py
 """
 
 import shutil
@@ -27,7 +27,7 @@ RU_TS = I18N / "logashot_ru.ts"
 HEADER = '<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE TS>\n'
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from i18n_strings import TRANSLATIONS
+from i18n_strings import CONDITIONAL_MESSAGES, TRANSLATIONS
 
 
 def _tool(name):
@@ -53,12 +53,37 @@ def _run(args):
 
 
 def _messages(tree):
-    """Все <message> дерева .ts (в порядке контекстов)."""
+    """Все <message> дерева.ts (в порядке контекстов)."""
     return tree.getroot().iter("message")
 
 
+def _add_conditional_messages(path):
+    """Добавить ветки conditional-выражений, которые lupdate пропускает."""
+    tree = ET.parse(path)
+    contexts = {context.findtext("name"): context
+                for context in tree.getroot().iter("context")}
+    for context_name, sources in CONDITIONAL_MESSAGES.items():
+        context = contexts.get(context_name)
+        if context is None:
+            context = ET.SubElement(tree.getroot(), "context")
+            ET.SubElement(context, "name").text = context_name
+            contexts[context_name] = context
+        existing = {
+            "".join(message.find("source").itertext())
+            for message in context.iter("message")
+        }
+        for source in sources:
+            if source in existing:
+                continue
+            message = ET.SubElement(context, "message")
+            ET.SubElement(message, "source").text = source
+            ET.SubElement(message, "translation", type="unfinished")
+    path.write_text(HEADER + ET.tostring(tree.getroot(), encoding="unicode") + "\n",
+                    encoding="utf-8")
+
+
 def extract():
-    """Свежий .ts из исходников (существующий удаляем — без слияния)."""
+    """Свежий.ts из исходников (существующий удаляем — без слияния)."""
     I18N.mkdir(exist_ok=True)
     for path in (EN_TS, RU_TS):
         path.unlink(missing_ok=True)
@@ -67,6 +92,7 @@ def extract():
     _run([_tool("pyside6-lupdate"), "-extensions", "py", *files, "-ts", str(EN_TS)])
     if not EN_TS.exists():
         raise SystemExit("lupdate не создал " + str(EN_TS))
+    _add_conditional_messages(EN_TS)
 
 
 def _source_text(message):
@@ -102,7 +128,7 @@ def fill(path, translations):
 
 def compile_qm():
     print("lrelease:")
-    # без -qm: .qm кладутся рядом с .ts (i18n/logashot_en.qm, logashot_ru.qm)
+    # без -qm:.qm кладутся рядом с.ts (i18n/logashot_en.qm, logashot_ru.qm)
     _run([_tool("pyside6-lrelease"), str(EN_TS), str(RU_TS)])
 
 

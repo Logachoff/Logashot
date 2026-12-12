@@ -27,7 +27,7 @@ from tray import TrayIcon, open_settings_window
 
 def _set_dpi_awareness():
     """Per-Monitor V2: захват идёт в физических пикселях, текст не "плывёт"
-    при масштабе Windows > 100%."""
+    при масштабе Windows > 100% (баг 1 dogfooding)."""
     try:
         # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4
         ctypes.windll.user32.SetProcessDpiAwarenessContext(-4)
@@ -51,7 +51,7 @@ def _icon_path() -> Path:
 
 
 def _tray_icon_path() -> Path:
-    """Иконка трея: увеличенный глиф, отдельный файл."""
+    """Иконка трея: увеличенный глиф (Б2.5), отдельный файл."""
     return _assets_dir() / "LogaShot_tray.ico"
 
 
@@ -75,7 +75,7 @@ def _load_tray_icon() -> QIcon | None:
 def _show_already_running_toast():
     """Второй экземпляр: короткий тост и выход (без глобального хоткея)."""
     app = QApplication(sys.argv)
-    i18n.install()  # язык интерфейса — до любых окон
+    i18n.install()  # язык интерфейса — до любых окон (список доработок)
     icon = _load_tray_icon()
     if icon is None or not QSystemTrayIcon.isSystemTrayAvailable():
         return
@@ -127,7 +127,7 @@ def _tray_status(tray: TrayIcon) -> tuple[int, str]:
 
 
 def _launch_toast_text():
-    """Тост о запуске: сочетание — актуальное из настроек.
+    """Тост о запуске : сочетание — актуальное из настроек.
 
     Подпись сочетания берём тем же `hotkey.combo_label`, что и окно
     настроек, поэтому после смены сочетания тост покажет новое.
@@ -141,7 +141,7 @@ def _launch_toast_text():
 def _announce_startup(first_run_window, tray_anchor):
     """Тост «LogaShot запущен» на каждом старте, кроме старта с онбордингом.
 
-    Старты после первого раньше были полностью молчаливыми — по тосту
+     старты после первого раньше были полностью молчаливыми — по тосту
     видно, что приложение действительно запустилось. Автозапуск с Windows,
     portable и installed ведут себя одинаково: ветки по способу старта нет.
     Если в этом старте показан онбординг (он и так объясняет, что дальше) —
@@ -153,7 +153,7 @@ def _announce_startup(first_run_window, tray_anchor):
 
 
 def _sync_autostart():
-    """Привести ключ автозагрузки Windows к настройке.
+    """Привести ключ автозагрузки Windows к настройке (список доработок).
 
     Вызывается на каждом старте — это закрывает сразу три случая: первый
     запуск после установки (ключа ещё нет), миграцию машин, где онбординг
@@ -166,6 +166,18 @@ def _sync_autostart():
     except OSError as exc:
         print(f"Ошибка: не удалось изменить автозагрузку — {exc}", file=sys.stderr)
         return None
+
+
+def _start_capture(overlay, notify):
+    """Обычный захват: сбой источника не показывает пустой оверлей."""
+    if overlay.isVisible() and not getattr(overlay, "_restored_from_pin", False):
+        return
+    try:
+        overlay.start()
+    except OSError as exc:
+        print(f"Ошибка: скриншот не создан — {exc}", file=sys.stderr)
+        notify(QCoreApplication.translate(
+            "main", "Скриншот не создан — попробуйте ещё раз"))
 
 
 def _run_quiet_capture(overlay, notify, capture=None):
@@ -190,7 +202,7 @@ def _run_quiet_capture(overlay, notify, capture=None):
 def _run_app():
     t0 = time.perf_counter()
     app = QApplication(sys.argv)
-    i18n.install()  # язык интерфейса — до создания любых окон
+    i18n.install()  # язык интерфейса — до создания любых окон (список доработок)
     app.setQuitOnLastWindowClosed(False)  # живём в трее, окон по умолчанию нет
 
     _sync_autostart()  # до появления трея: ключ Run уже соответствует настройке
@@ -212,8 +224,7 @@ def _run_app():
     def start_capture():
         # повторный PrtScr при открытом оверлее — без эффекта (POLA);
         # пин-окна при новом захвате не закрываются
-        if not overlay.isVisible():
-            overlay.start()
+        _start_capture(overlay, notify_quiet)
 
     def _forget_pin(win):
         if win in pin_windows:
@@ -238,8 +249,20 @@ def _run_app():
         win = prepared_pins.pop() if prepared_pins else prepare_pin()
         win.open()
 
+    def discard_prepared_pin():
+        # Отмена до pinned: удалить только ещё не открытое окно; открытые
+        # пины уже изъяты из prepared_pins и продолжают жить независимо.
+        if not prepared_pins:
+            return
+        win = prepared_pins.pop()
+        if win in pin_windows:
+            pin_windows.remove(win)
+        win.close()
+        win.deleteLater()
+
     overlay.pin_started.connect(prepare_pin)
     overlay.pinned.connect(open_pin)
+    overlay.cancelled.connect(discard_prepared_pin)
 
     def quit_app():
         hotkey.stop()
@@ -251,8 +274,8 @@ def _run_app():
     hotkey.triggered.connect(start_capture, Qt.ConnectionType.QueuedConnection)
     hotkey.start()
 
-    # трей — отдельная иконка с увеличенным глифом; окна/ярлык/exe —
-    # брендовая иконка без изменений
+    # трей — отдельная иконка с увеличенным глифом (Б2.5); окна/ярлык/exe —
+    # брендовая иконка без изменений (правка 30.10)
     quiet_toasts = []  # живые тосты тихого захвата — ссылку держим мы
 
     def notify_quiet(text):
@@ -280,7 +303,7 @@ def _run_app():
     if first_run is not None:
         first_run_windows.append(first_run)
     # На остальных стартах — тост у трея «LogaShot запущен» с актуальным
-    # сочетанием; ссылку держим, иначе Qt закроет окно сборщиком мусора
+    # сочетанием ; ссылку держим, иначе Qt закроет окно сборщиком мусора
     startup_toasts = []
     startup_toast = _announce_startup(first_run, tray.geometry())
     if startup_toast is not None:

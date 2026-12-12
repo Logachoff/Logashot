@@ -1,4 +1,4 @@
-"""Выбор формата файла png/jpg: настройка, имя, счётчик, запись.
+""", часть 3: формат файла png/jpg (список доработок).
 
 Один ключ настроек, три пути записи (Enter, Ctrl+S, тихий захват) и счётчик
 имён, который обязан видеть файлы ОБОИХ расширений — иначе jpg затрёт png
@@ -97,7 +97,7 @@ def test_format_to_qt_writer():
 # --- реальная запись ---
 
 def test_jpg_really_written_by_canvas(portable, tmp_path, monkeypatch):
-    """Enter при формате jpg: файл .jpg, сигнатура JPEG — картинка не пустая."""
+    """Enter при формате jpg: файл.jpg, сигнатура JPEG — картинка не пустая."""
     QApplication.instance() or QApplication([])
     import theme
     from overlay import CaptureOverlay

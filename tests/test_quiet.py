@@ -1,4 +1,4 @@
-"""P0/P1-тесты тихого скриншота всех экранов.
+"""P0/P1-тесты тихого скриншота всех экранов (список доработок).
 
 - имена файлов: суффикс «_мон<N>» при нескольких мониторах, обычная маска
   при одном; счётчик общий на захват и не затирает предыдущий (чистое ядро);
@@ -43,7 +43,7 @@ def portable_settings(tmp_path, monkeypatch):
     """Настройки в tmp (портативный режим) — как в test_updates.
 
     Формат файла читается из настроек: без изоляции тесты зависели бы от
-    выбора формата в реестре (storage/format=jpg) и падали, ожидая .png.
+    выбора в реестре (storage/format=jpg) и падали, ожидая.png.
     """
     monkeypatch.setattr(s, "_app_dir", lambda: tmp_path)
     (tmp_path / "portable").touch()
@@ -77,7 +77,7 @@ class _Listener:
 # --- имена файлов: чистое ядро ---
 
 def test_one_monitor_keeps_plain_mask():
-    # при одном мониторе — обычная маска без суффикса
+    # при одном мониторе — обычная маска без суффикса (часть 1)
     assert quiet.file_names(MOMENT, 1, 1) == ["LogaShot_2026-11-19_15-08-33_001.png"]
 
 
@@ -151,7 +151,7 @@ def test_capture_does_not_touch_clipboard(tmp_path, monkeypatch):
     saved = quiet.capture(shots_dir=tmp_path)
 
     assert len(saved) == 1 and saved[0].name.endswith("_001.png")  # без суффикса
-    assert touched == []  # буфер обмена не трогаем
+    assert touched == []  # решение 19.11: буфер обмена не трогаем
 
 
 def test_capture_passes_errors_to_caller(tmp_path, monkeypatch):
@@ -175,7 +175,7 @@ def test_quiet_hotkey_default_and_roundtrip(portable):
     assert hotkey.combo_label(s.quiet_hotkey()) == "Shift+PrtScr"
     s.set_quiet_hotkey("ctrl+alt+q")
     assert s.quiet_hotkey() == "ctrl+alt+q"
-    s.set_quiet_hotkey("alt+я")  # запись при русской раскладке мигрирует
+    s.set_quiet_hotkey("alt+я")  # запись при русской раскладке мигрирует (Б2.4)
     assert s.quiet_hotkey() == "alt+z"
     with pytest.raises(ValueError):
         s.set_quiet_hotkey("")
@@ -219,7 +219,7 @@ def test_settings_window_rejects_duplicates(app, portable, monkeypatch):
 
 
 def test_panel_popup_shows_quiet_hotkey_label(app, portable, monkeypatch):
-    """Попап с панели показывает актуальную подпись тихого хоткея."""
+    """: попап с панели показывает актуальную подпись тихого хоткея."""
     listener = _Listener()
     monkeypatch.setattr(hotkey, "get_listener", lambda: listener)
     ov = CaptureOverlay()

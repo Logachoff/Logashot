@@ -164,7 +164,7 @@ def test_frame_style_from_annotations():
 
 def test_frame_hit_only_border():
     """Рамка ловит клик по обводке, пустота внутри — «пустое место»
-    (номер внутри красной рамки не ставился)."""
+    (баг 25.10: номер внутри красной рамки не ставился)."""
     obj = _frame(rect=(10, 10, 200, 100))
     assert ann.hit_object(obj, (12, 50))  # обводка слева
     assert ann.hit_object(obj, (105, 108))  # обводка снизу

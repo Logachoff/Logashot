@@ -6,12 +6,12 @@ Esc — отмена по уровням. Геометрия рамки — в g
 
 Аннотации, инструменты, undo/redo, попапы и золотой путь (Enter/Ctrl+C/
 Ctrl+S/Ctrl+O/Ctrl+M) — в базовом классе canvas.AnnotationCanvas, общем
-с пин-окном ( редактируемость не замораживается в пине). Здесь —
+с пин-окном (редактируемость не замораживается в пине). Здесь —
 специфика оверлея: затемнение, рамка выделения с ручками, панель у
 выделения, режим «по Ctrl», fade-жизненный цикл, разовая подсказка
 у кнопки «Пин» (заметность пина, решение 24.10).
 
-Кнопка «Пин» — переключатель: оверлей прячется, состояние
+Кнопка «Пин» — переключатель : оверлей прячется, состояние
 (кадр, рамка, аннотации, история) уходит в пин-окно; возврат — через
 restore_from с тем же состоянием.
 """
@@ -58,7 +58,7 @@ _DIM_ALPHA = 120  # прозрачность затемнения (0 — нет,
 
 
 class _PinBubble(QLabel):
-    """Разовая подсказка у кнопки «Пин» (решение 24.10:
+    """Разовая подсказка у кнопки «Пин» (мок v2.13, решение 24.10:
     заметность пина). Акцентная плашка с хвостиком слева снизу.
 
     Клики проходят сквозь (WA_TransparentForMouseEvents) — не мешает
@@ -101,8 +101,8 @@ class _PinBubble(QLabel):
 def _force_foreground(widget):
     """Windows: дать окну фокус ввода, чтобы Esc срабатывал после Alt+N.
 
-    Qt.activateWindow() иногда не справляется, когда окно показано из
-    глобального хука; SetForegroundWindow надёжнее.
+    Qt.activateWindow иногда не справляется, когда окно показано из
+    глобального хука (баг 16 dogfooding); SetForegroundWindow надёжнее.
     """
     try:
         hwnd = int(widget.winId())
@@ -141,6 +141,7 @@ class CaptureOverlay(AnnotationCanvas):
         self.setCursor(Qt.CursorShape.CrossCursor)
 
         self._screen = (0, 0, 1, 1)  # экран в локальных координатах виджета
+        self._restored_from_pin = False
         self._drag_handle = -1
 
         # Микроанимация: только прозрачность, ввод доступен с первого кадра
@@ -171,6 +172,7 @@ class CaptureOverlay(AnnotationCanvas):
         self._selection = None
         self._drag_mode = _DRAG_NONE
         self._closing = False
+        self._restored_from_pin = False
         self._discard_text()
         self._objects = []
         self._history = History()
@@ -210,20 +212,31 @@ class CaptureOverlay(AnnotationCanvas):
         self.hide()
         self.setWindowOpacity(1.0)
         if mode == "pin":
-            self.pinned.emit()  # оверлей полностью закрывается
+            self.pinned.emit()  # : оверлей полностью закрывается
         else:
             self.cancelled.emit()
 
     def _grab_desktop(self, vg):
-        """Кадр всех мониторов в одном pixmap (учёт devicePixelRatio каждого экрана)."""
-        result = QPixmap(vg.size())
-        result.fill(QColor(theme.NAVY))  # зазоры между мониторы — фирменный тёмный
-        painter = QPainter(result)
-        for screen in QGuiApplication.screens():
+        """Кадр всех мониторов: физические пиксели источников и явный DPR."""
+        screens = QGuiApplication.screens()
+        dpr = screens[0].devicePixelRatio()
+        frames = []
+        bounds = QRect()
+        for screen in screens:
             pm = screen.grabWindow(0)
             if screengrab.mono(pm):  # RDP: Qt-путь иногда даёт чёрный кадр
-                pm = QPixmap.fromImage(screengrab.grab_gdi(screen.geometry()))
-            target = QRect(screen.geometry().topLeft() - vg.topLeft(), screen.geometry().size())
+                pm = QPixmap.fromImage(screengrab.grab_gdi(screengrab.physical_geometry(screen)))
+            offset = screen.geometry().topLeft() - vg.topLeft()
+            target = QRect(round(offset.x() * dpr), round(offset.y() * dpr),
+                           pm.width(), pm.height())
+            frames.append((target, pm))
+            bounds = target if bounds.isNull() else bounds.united(target)
+        result = QPixmap(bounds.size())
+        result.setDevicePixelRatio(dpr)
+        result.fill(QColor(theme.NAVY))  # зазоры между мониторы — фирменный тёмный
+        painter = QPainter(result)
+        painter.scale(1 / dpr, 1 / dpr)  # physical target/source, без повторного DPR
+        for target, pm in frames:
             painter.drawPixmap(target, pm)
         painter.end()
         return result
@@ -253,7 +266,7 @@ class CaptureOverlay(AnnotationCanvas):
 
     def _fit_to_active_screen(self):
         """После появления выделения оставить затемнение только на том мониторе,
-        где оно создано; остальные мониторы возвращаются в работу.
+        где оно создано; остальные мониторы возвращаются в работу (баг 9).
 
         Геометрия окна меняется, а координаты кадра остаются нетронутыми —
         маппинг локальных координат в координаты кадра учитывает смещение."""
@@ -289,7 +302,16 @@ class CaptureOverlay(AnnotationCanvas):
     def restore_from(self, pin):
         """Возврат из пин-окна: тот же кадр, рамка, аннотации и история
         (решение 13.10: свободное туда-обратное переключение без потерь)."""
+        if self.isVisible():
+            return False
         self._snapshot = pin._snapshot
+        self._snapshot_origin = pin._snapshot_origin
+        self._screen = pin._screen
+        self.setGeometry(
+            self._snapshot_origin.x() + self._screen[0],
+            self._snapshot_origin.y() + self._screen[1],
+            self._screen[2], self._screen[3],
+        )
         self._selection = pin._selection
         self._objects = pin._objects
         self._history = pin._history
@@ -302,6 +324,7 @@ class CaptureOverlay(AnnotationCanvas):
         self._selected = None
         self._draft = None
         self._closing = False
+        self._restored_from_pin = True
         self._set_tool(None)
         # синхронизируем кнопки с состоянием, которое могло меняться в окне
         self._panel.button("resize").set_badge(f"{self._scale_percent}%")
@@ -318,6 +341,7 @@ class CaptureOverlay(AnnotationCanvas):
         if settings.panel_mode() == settings.MODE_IMMEDIATE:
             self._show_panel()
         self.update()
+        return True
 
     # --- хуки базового холста ---
 
@@ -335,7 +359,7 @@ class CaptureOverlay(AnnotationCanvas):
 
     def _to_frame(self, pos_view):
         """Локальные координаты оверлея → координаты кадра (учёт обрезки
-        окна до монитора: локальный (0,0) окна = глобальный geometry().topLeft(),
+        окна до монитора: локальный (0,0) окна = глобальный geometry.topLeft,
         кадр начинается в snapshot_origin)."""
         gx, gy = self.geometry().x(), self.geometry().y()
         ox, oy = self._snapshot_origin.x(), self._snapshot_origin.y()
@@ -515,7 +539,7 @@ class CaptureOverlay(AnnotationCanvas):
         settings.mark_pin_hint_shown()
         btn = self._panel.button("pin")
         self._pin_bubble.adjustSize()
-        x = self._panel.x() + btn.x() - 150  # сдвиг влево от кнопки
+        x = self._panel.x() + btn.x() - 150  # сдвиг влево от кнопки (мок)
         x = min(max(6, x), max(6, self.width() - self._pin_bubble.width() - 6))
         y = self._panel.y() - self._pin_bubble.height() - 8
         if y < 6:  # панель у верхнего края — пузырь под ней
@@ -525,7 +549,7 @@ class CaptureOverlay(AnnotationCanvas):
     def _place_panel(self):
         """Позиция панели у выделения: флип у нижнего края, кламп по горизонтали.
 
-        Расчёт — в координатах кадра, move() — в локальных: переводим."""
+        Расчёт — в координатах кадра, move — в локальных: переводим."""
         if self._selection is None or not self._panel.isVisible():
             return
         pos = panel_layout.panel_place(
@@ -542,7 +566,7 @@ class CaptureOverlay(AnnotationCanvas):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         # Кадр и все аннотации рисуем в координатах кадра (как до введения
         # обрезки по монитору); трансформ сдвигает их под текущую геометрию
-        # окна — так оверлей можно обрезать до одного монитора.
+        # окна — так оверлей можно обрезать до одного монитора (баг 9).
         gx, gy = self.geometry().x(), self.geometry().y()
         ox, oy = self._snapshot_origin.x(), self._snapshot_origin.y()
         painter.translate(ox - gx, oy - gy)
@@ -557,15 +581,15 @@ class CaptureOverlay(AnnotationCanvas):
 
         x, y, w, h = self._selection
         sel = QRect(x, y, w, h)
-        # просвет: чистый кроп кадра поверх затемнения
-        painter.drawPixmap(sel, self._snapshot, sel)
+        # просвет: target — logical, source — физические пиксели snapshot
+        painter.drawPixmap(sel, self._snapshot, self._physical_rect(sel))
         # области блюра — из кэша мозаики
         mosaicked = self._mosaic_source()
         if mosaicked is not None:
             for obj in self._objects:
                 if obj["type"] == "blur":
                     rect = QRect(*obj["rect"])
-                    painter.drawImage(rect, mosaicked, rect)
+                    painter.drawImage(rect, mosaicked, self._physical_rect(rect))
         # аннотации и предпросмотр рисуемого
         self._paint_objects(painter)
         self._paint_in_progress(painter)

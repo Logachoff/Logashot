@@ -1,14 +1,14 @@
-"""Панель инструментов (спецификация v0.2).
+"""Панель инструментов (спецификация v0.2 — мок v2.13).
 
 Одна спецификация (_PANEL_SPEC) для обеих панелей — захвата и пин-окна:
-тот же порядок кнопок, тултипы, веса и размер:
-панель пин-окна — та же панель полного размера, одной строкой.
+тот же порядок кнопок, тултипы, веса и размер (правка 17.10:
+панель пин-окна — та же панель полного размера, одной строкой).
 20 кнопок (было 16): добавлены «Выбор» (V), «Маркер» (6),
 «Выделение области» (7), «Рамка» (8) — инструменты v0.2.
 Три уровня визуального веса (размер и цвет = частота использования):
 акцент — только «Копировать»; обычные — сохранить, инструменты разметки,
-OCR и «Пин» (заметность пина: «Пин» выведен из ghost-группы
-к обычным кнопкам); ghost (меньше, --muted) — папка, «в почту»,
+OCR и «Пин» (заметность пина, решение 24.10: из ghost-группы
+выведен к обычным кнопкам); ghost (меньше, --muted) — папка, «в почту»,
 масштаб, настройки, закрыть. Dimmed-заглушек нет: OCR (5) с версии 0.3.0 —
 обычный работающий инструмент.
 Позиционирование — в чистом модуле panel_layout.
@@ -41,7 +41,7 @@ import settings
 import theme
 import toast as toast_mod
 
-_BTN = 40  # сторона кнопки панели, px
+_BTN = 40  # сторона кнопки панели, px (мок:.tb)
 _GHOST_DELTA = 6  # ghost меньше обычной: 34 px
 _ICON = 20  # иконка обычной кнопки; ghost — на 3 px меньше
 _PRESS_SCALE = 0.93  # «утопление» кнопки при нажатии
@@ -56,7 +56,7 @@ def _rgba(hex_color, alpha):
 
 
 class IconButton(QAbstractButton):
-    """Кнопка панели: своя SVG-иконка, hover/нажатие (scale .93)/фокус-кольцо.
+    """Кнопка панели: своя SVG-иконка, hover/нажатие (scale.93)/фокус-кольцо.
 
     Веса (спецификация 17.10): accent — заливка --accent, квадрат, без
     подписи (только «Копировать»); обычная — полный размер; ghost —
@@ -73,7 +73,7 @@ class IconButton(QAbstractButton):
         self._badge = badge
         self._brand = brand
         self._active = False  # активный инструмент (подсветка --navy)
-        self._dimmed = False  # действие сейчас недоступно 
+        self._dimmed = False  # действие сейчас недоступно (нет файла)
         self._fill_color = theme.ANN_RED  # для кнопки «Цвет»: точка текущего цвета
         self._press_pos = None  # где нажали монограмму (клик ≠ драг)
 
@@ -85,7 +85,7 @@ class IconButton(QAbstractButton):
         if ghost:
             self.setFixedSize(_BTN - _GHOST_DELTA, _BTN - _GHOST_DELTA)
         elif brand:
-            self.setFixedSize(30, _BTN)  # монограмма чуть уже обычной
+            self.setFixedSize(30, _BTN)  # монограмма чуть уже обычной (мок)
         else:
             self.setFixedSize(_BTN, _BTN)
         self.setToolTip(tooltip)
@@ -107,7 +107,7 @@ class IconButton(QAbstractButton):
         self.update()
 
     def set_dimmed(self, dimmed):
-        """Приглушить кнопку: действие сейчас недоступно .
+        """Приглушить кнопку: действие сейчас недоступно («Открыть файл»).
 
         Кнопка остаётся нажимаемой — клик объясняет тостом, что сделать.
         """
@@ -115,7 +115,7 @@ class IconButton(QAbstractButton):
         self.update()
 
     def mousePressEvent(self, event):
-        # монограмма открывает «О программе»: запоминаем точку нажатия,
+        # монограмма открывает «О программе» : запоминаем точку нажатия,
         # чтобы отличить клик от таскания панели за кнопку
         if self._brand and event.button() == Qt.MouseButton.LeftButton:
             self._press_pos = event.globalPosition().toPoint()
@@ -157,13 +157,13 @@ class IconButton(QAbstractButton):
             painter.setBrush(QColor(255, 255, 255, 18))  # rgba(255,255,255,.07) из токенов
             painter.drawRoundedRect(self.rect().adjusted(0, 0, -1, -1), 10, 10)
 
-        # содержимое: иконка scale .93 вокруг центра; обходим painter.scale,
+        # содержимое: иконка scale.93 вокруг центра; обходим painter.scale,
         # иначе бейдж тоже масштабируется и обрезается границами кнопки
-        # .
+        # (баг 4 dogfooding).
         if self._brand:
             painter.setOpacity(1.0 if hovered else 0.45)
         elif self._ghost and not hovered:
-            painter.setOpacity(0.85)  # ghost приглушён, но рабочий
+            painter.setOpacity(0.85)  # ghost приглушён, но рабочий (мок v2.11)
         if self._dimmed:
             painter.setOpacity(0.4)  # недоступное действие читается как выключенное
 
@@ -184,6 +184,15 @@ class IconButton(QAbstractButton):
             w = icon_rect.width() * _PRESS_SCALE
             h = icon_rect.height() * _PRESS_SCALE
             icon_rect = QRect(round(x), round(y), round(w), round(h))
+        if self._name == "color" and theme.is_light(self._fill_color):
+            # точка текущего цвета: под белым кругом тёмная подложка
+            center = icon_rect.center()
+            radius = icon_rect.width() * 7 / 24 + 1.5
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(theme.ANN_OUTLINE))
+            painter.drawEllipse(QRect(int(center.x() - radius),
+                                      int(center.y() - radius),
+                                      int(radius * 2), int(radius * 2)))
         painter.drawPixmap(icon_rect, pm)
 
         # бейдж рисуем без scale — иначе уходит за края кнопки
@@ -225,10 +234,10 @@ class _Divider(QWidget):
         painter.end()
 
 
-# Состав и порядок панели (спецификация v0.2); None — разделитель.
+# Состав и порядок панели (спецификация v0.2, мок v2.13); None — разделитель.
 # Веса: accent — только «Копировать»; ghost — редкие действия (папка,
 # «в почту» без подписи и заливки, масштаб, настройки, закрыть);
-# «Пин» и OCR — обычный вес («Пин» — заметность;
+# «Пин» и OCR — обычный вес («Пин» — заметность, решение 24.10;
 # OCR — рабочий инструмент с 0.3.0); brand — монограмма.
 # Строки переводятся ЗДЕСЬ, в момент сборки панели: модульная константа
 # вычислилась бы на импорте — до установки переводчика (v0.5).
@@ -269,7 +278,7 @@ def spec_by_name(items=None):
 
 _TOOLBAR_STYLE = (
     f"#toolbar {{ background: {theme.INK}; border-radius: 14px;"
-    f" border: 1px solid rgba(92, 107, 138, 38); }}"  # кольцо .15 из токенов
+    f" border: 1px solid rgba(92, 107, 138, 38); }}"  # кольцо.15 из токенов
 )
 
 
@@ -326,7 +335,7 @@ class ToolbarPanel(QFrame):
 
 class PinPanel(QFrame):
     """Панель пин-окна: ТА ЖЕ панель, что у захвата, одним рядом и того же
-    размера (спецификация 17.10: «сделай как
+    размера (спецификация 17.10 + правка 17.10: «сделай как
     нижнее по размеру»). Одновременно — часть шапки окна: таскание за фон."""
 
     triggered = Signal(str)
@@ -343,9 +352,9 @@ class PinPanel(QFrame):
         names = [item if item is None else item[0] for item in items]
         _fill_row(layout, spec_by_name(items), names, self, self.triggered.emit,
                   self._buttons, draggable=True)
-        # «Пин» здесь — обратное действие: тултип «снять с пина»
+        # «Пин» здесь — обратное действие: тултип «снять с пина» (мок v2.11)
         # и нажатое состояние (подсветка --navy), иначе неочевидно, что
-        # кнопка — переключатель обратно в оверлей
+        # кнопка — переключатель обратно в оверлей (правка 17.10)
         pin_btn = self._buttons["pin"]
         pin_btn.setToolTip(
             QCoreApplication.translate("panel", "Снять с пина — вернуться к захвату"))
@@ -446,9 +455,15 @@ class _Swatch(QAbstractButton):
             painter.drawEllipse(rect)
             painter.setPen(QPen(QColor(theme.BG), 2))
             painter.drawEllipse(rect.adjusted(3, 3, -3, -3))
+        inner = rect.adjusted(4, 4, -4, -4) if self.isChecked() else rect
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(self._color)
-        painter.drawEllipse(rect.adjusted(4, 4, -4, -4) if self.isChecked() else rect)
+        painter.drawEllipse(inner)
+        if theme.is_light(self._color.name()):
+            # белый свотч на светлой панели иначе не читается
+            painter.setPen(QPen(QColor(theme.ANN_OUTLINE), 1.2))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawEllipse(inner)
         painter.end()
 
 
@@ -461,8 +476,11 @@ class ColorPopup(QFrame):
     def _swatches_spec():
         """Пресеты цвета: перевод — в момент создания попапа."""
         return ((theme.ANN_RED, QCoreApplication.translate("panel", "Красный — ошибка")),
-                (theme.ANN_YELLOW, QCoreApplication.translate("panel", "Жёлтый — обрати внимание")),
-                (theme.ANN_BLUE, QCoreApplication.translate("panel", "Синий — нейтрально")))
+                (theme.ANN_ORANGE, QCoreApplication.translate("panel", "Оранжевый — обрати внимание")),
+                (theme.ANN_GREEN, QCoreApplication.translate("panel", "Зелёный — всё в порядке")),
+                (theme.ANN_BLUE, QCoreApplication.translate("panel", "Синий — нейтрально")),
+                (theme.ANN_DARK, QCoreApplication.translate("panel", "Тёмный — контрастный")),
+                (theme.ANN_WHITE, QCoreApplication.translate("panel", "Белый — для тёмного фона")))
 
     def __init__(self, parent):
         super().__init__(parent)
@@ -553,7 +571,7 @@ class _Toggle(QAbstractButton):
 
 
 class HotkeyButton(QPushButton):
-    """Кнопка записи горячей клавиши: показывает сочетание,
+    """Кнопка записи горячей клавиши (мок v2.13): показывает сочетание,
     по клику — «Жду нажатия…», следующее нажатие записывается.
 
     Правила записи: принимаем клавишу с модификаторами или одиночную
@@ -668,7 +686,7 @@ class SettingsPopup(QFrame):
     hotkey_chosen = Signal(str)  # сочетание в формате keyboard
     quiet_hotkey_chosen = Signal(str)  # тихий скриншот всех экранов
     suppress_toggled = Signal(bool)
-    autostart_toggled = Signal(bool)  # автозагрузка с Windows
+    autostart_toggled = Signal(bool)  # автозагрузка с Windows (список доработок)
 
     @staticmethod
     def _modes_spec():
@@ -728,7 +746,7 @@ class SettingsPopup(QFrame):
         row.addWidget(self._hotkey_btn)
         layout.addLayout(row)
 
-        # тихий скриншот всех экранов — свой хоткей, дубли запрещены
+        # : тихий скриншот всех экранов — свой хоткей, дубли запрещены
         row = QHBoxLayout()
         row.setContentsMargins(10, 2, 10, 0)
         hint = QLabel(
@@ -755,7 +773,7 @@ class SettingsPopup(QFrame):
         row.addWidget(self._suppress)
         layout.addLayout(row)
 
-        # самопрописывание в автозагрузку Windows (v0.2)
+        # фича v0.2 (список доработок): самопрописывание в автозагрузку Windows
         row = QHBoxLayout()
         row.setContentsMargins(10, 0, 10, 6)
         hint = QLabel(
@@ -828,21 +846,21 @@ class SettingsPopup(QFrame):
 
 
 class SettingsWindow(SettingsPopup):
-    """Окно настроек из меню трея: тот же попап, но самостоятельное окно.
+    """Окно настроек из меню трея : тот же попап, но самостоятельное окно.
 
-    Открывается без запуска захвата. Сигналы те же, что у попапа панели, —
+    Открывается без запуска захвата. Сигналы те же, что у попапа панели —
     изменения применяются сразу. Закрывается по Esc или клику мимо (Qt.Popup);
     экземпляр переиспользуется (создаёт его tray.open_settings_window).
     """
 
     _RADIUS = 12  # как у попапа панели (border-radius в stylesheet #popup)
 
-    language_chosen = Signal(str)  # settings.LANGUAGES
-    format_chosen = Signal(str)  # формат файла png/jpg 
+    language_chosen = Signal(str)  # settings.LANGUAGES (список доработок)
+    format_chosen = Signal(str)  # формат файла png/jpg (список доработок)
 
     # Подписи выбора языка — ДВУЯЗЫЧНЫЕ постоянно и намеренно не переводятся:
-    # вернуться к своему языку можно, не зная текущего. Ключи — значения
-    # ключа settings.language().
+    # вернуться к своему языку можно, не зная текущего (решение
+    # 29.11). Ключи — значения ключа settings.language.
     _LANGUAGES = (
         (settings.LANGUAGE_SYSTEM, "Как в системе / As in system"),
         ("ru", "Русский"),
@@ -861,7 +879,7 @@ class SettingsWindow(SettingsPopup):
         self._add_language_row()
 
     def _add_format_row(self):
-        """Формат файла png/jpg : применяется сразу.
+        """Формат файла png/jpg (список доработок): применяется сразу.
 
         Читается в момент записи (Enter, Ctrl+S, тихий захват), поэтому
         действует и на уже открытые панели. Имена форматов не переводятся.

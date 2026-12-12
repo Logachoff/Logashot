@@ -2,7 +2,7 @@ PySide6
 keyboard
 pywin32
 # OCR локально (Windows.Media.Ocr, офлайн): PyWinRT, MIT.
-# В ТЗ DS-7 назван пакет winsdk, но у него нет колёс для Python 3.14
+# Пакет PyWinRT раньше назывался winsdk, но у него нет колёс для Python 3.14
 # (только cp38–cp312, сборка из исходников требует MSVC) — берём его же
 # продолжение: winrt-runtime + проекции нужных пространств имён.
 winrt-runtime

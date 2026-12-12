@@ -39,7 +39,7 @@ def test_tray_menu_has_settings_between(app):
                          on_about=lambda: calls.append("about"),
                          on_save_all=lambda: calls.append("save_all"))
     actions = icon.contextMenu().actions()
-    # «О программе» — после «Настроек», перед
+    # порядок v0.2 + + 0.4.0: «О программе» — после «Настроек», перед
     # «Выходом»; «Сохранить все экраны» — сразу за «Снять скриншот»,
     # «Проверить обновления» — между ними и настройками
     assert [a.text() for a in actions if not a.isSeparator()] == [

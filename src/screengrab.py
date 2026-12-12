@@ -1,4 +1,4 @@
-"""Захват кадра монитора: Qt-путь + GDI-фолбэк.
+"""Захват кадра монитора: Qt-путь + GDI-фолбэк (сессия 7, баг 15 dogfooding).
 
 Под RDP (и на части удалённых сессий) `QScreen.grabWindow` отдаёт чёрный
 кадр — тогда снимаем через GDI BitBlt по DC экрана. Оба хелпера раньше
@@ -23,7 +23,7 @@ def as_image(frame):
 
 def mono(frame):
     """Кадр целиком одного цвета (обычно чёрного) — признак сбоя захвата
-    под RDP."""
+    под RDP (баг 15 dogfooding)."""
     img = as_image(frame)
     if img.isNull():
         return True
@@ -42,8 +42,8 @@ def mono(frame):
 def _image_data(img):
     """Адрес пиксельных данных QImage для Win32: PySide6 отдаёт memoryview.
 
-    Раньше здесь стоял int(img.bits()) — на memoryview (PySide6 6.12) это
-    ValueError, то есть GDI-фолбэк падал вместо кадра.
+    Раньше здесь стоял int(img.bits) — на memoryview (PySide6 6.12) это
+    ValueError, то есть GDI-фолбэк падал вместо кадра (найдено в).
     """
     view = img.bits()
     if isinstance(view, memoryview):
@@ -58,19 +58,45 @@ def grab_gdi(rect):
     gdi32 = ctypes.windll.gdi32
     w, h = rect.width(), rect.height()
     screen_dc = user32.GetDC(0)
-    mem_dc = gdi32.CreateCompatibleDC(screen_dc)
-    bmp = gdi32.CreateCompatibleBitmap(screen_dc, w, h)
-    gdi32.SelectObject(mem_dc, bmp)
-    SRCCOPY = 0x00CC0020
-    gdi32.BitBlt(mem_dc, 0, 0, w, h, screen_dc, rect.x(), rect.y(), SRCCOPY)
-    img = QImage(w, h, QImage.Format.Format_RGB32)
-    bi_size = 40
-    bi = struct.pack("<IiiHHIIiiII", bi_size, w, -h, 1, 32, 0, 0, 0, 0, 0, 0)
-    gdi32.GetDIBits(mem_dc, bmp, 0, h, ctypes.c_void_p(_image_data(img)), bi, 0)
-    user32.ReleaseDC(0, screen_dc)
-    gdi32.DeleteObject(bmp)
-    gdi32.DeleteDC(mem_dc)
-    return img
+    if not screen_dc:
+        raise OSError("GetDC вернул NULL")
+    mem_dc = None
+    bmp = None
+    old_bmp = None
+    try:
+        mem_dc = gdi32.CreateCompatibleDC(screen_dc)
+        if not mem_dc:
+            raise OSError("CreateCompatibleDC вернул NULL")
+        bmp = gdi32.CreateCompatibleBitmap(screen_dc, w, h)
+        if not bmp:
+            raise OSError("CreateCompatibleBitmap вернул NULL")
+        old_bmp = gdi32.SelectObject(mem_dc, bmp)
+        if not old_bmp or old_bmp == -1:
+            old_bmp = None
+            raise OSError("SelectObject не выбрал bitmap")
+        SRCCOPY = 0x00CC0020
+        if not gdi32.BitBlt(
+                mem_dc, 0, 0, w, h, screen_dc, rect.x(), rect.y(), SRCCOPY):
+            raise OSError("BitBlt вернул 0")
+        img = QImage(w, h, QImage.Format.Format_RGB32)
+        bi_size = 40
+        bi = struct.pack("<IiiHHIIiiII", bi_size, w, -h, 1, 32, 0, 0, 0, 0, 0, 0)
+        restored = gdi32.SelectObject(mem_dc, old_bmp)
+        if not restored or restored == -1:
+            raise OSError("SelectObject не восстановил bitmap")
+        old_bmp = None
+        if not gdi32.GetDIBits(
+                mem_dc, bmp, 0, h, ctypes.c_void_p(_image_data(img)), bi, 0):
+            raise OSError("GetDIBits вернул 0")
+        return img
+    finally:
+        if old_bmp:
+            gdi32.SelectObject(mem_dc, old_bmp)
+        if bmp:
+            gdi32.DeleteObject(bmp)
+        if mem_dc:
+            gdi32.DeleteDC(mem_dc)
+        user32.ReleaseDC(0, screen_dc)
 
 
 def physical_geometry(screen):

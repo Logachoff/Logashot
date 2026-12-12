@@ -1,12 +1,12 @@
-"""Тост уведомления: тёмная плашка с текстом и опциональным
+"""Тост уведомления : тёмная плашка с текстом и опциональным
 inline-действием («Открыть папку»).
 
 Тост — отдельное окно поверх всех: переживает закрытие оверлея (Enter →
 тост «готово» уже после выхода из режима захвата). Позицию считает
 panel_layout.toast_place — тост никогда не накрывает панель. Сам появляется
-и гаснет с микроанимацией 180 мс ease-out.
-Тексты — по гайду тона продукта.
-`show_launch()` — тот же тост, но привязанный к иконке трея, а не к панели
+и гаснет с микроанимацией 180 мс ease-out (150–250 мс).
+Тексты — по гайду тона (внутренняя документация).
+`show_launch` — тот же тост, но привязанный к иконке трея, а не к панели
 («LogaShot запущен» на каждом старте).
 """
 
@@ -71,7 +71,7 @@ class Toast(QFrame):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         border = QColor(theme.MUTED)
-        border.setAlpha(38)  # кольцо .15 из токенов
+        border.setAlpha(38)  # кольцо.15 из токенов
         painter.setPen(QPen(border, 1))
         painter.setBrush(QColor(theme.INK))
         painter.drawRoundedRect(self.rect().adjusted(0, 0, -1, -1), 10, 10)
@@ -106,7 +106,7 @@ def _screen_rect(anchor):
 def _anchor_rect(anchor, screen):
     """Прямоугольник привязки: иконка трея, а без геометрии — угол экрана.
 
-    Win11 прячет иконки в «другие значки», и geometry() бывает пустой;
+    Win11 прячет иконки в «другие значки», и geometry бывает пустой;
     тост в этом случае встаёт там же, где живёт трей — у края экрана.
     """
     if anchor.isValid() and not anchor.isEmpty():
@@ -117,13 +117,13 @@ def _anchor_rect(anchor, screen):
 
 
 def show_launch(text, anchor, duration_ms=_SHOW_MS, action_text=None):
-    """Тост о запуске у иконки трея: тот же Toast, без панели.
+    """Тост о запуске у иконки трея : тот же Toast, без панели.
 
     Возвращает тост — ссылку держит вызывающий, иначе Qt соберёт окно
     сборщиком мусора. Позиция — по правилам panel_layout.toast_place:
     над иконкой трея, с клампом в экран. duration_ms — время до исчезновения
     (тихий захват всех экранов — ~2 с). action_text — inline-действие
-    (проверка обновлений из трея: «Скачать»).
+    (проверка обновлений из трея, 0.4.0: «Скачать»).
     """
     toast = Toast(text, action_text=action_text, duration_ms=duration_ms)
     toast.adjustSize()

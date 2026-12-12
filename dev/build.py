@@ -3,8 +3,8 @@
 Не входит в продукт. Запуск из корня v0.1:
     python dev/build.py
 Артефакты:
-    build/      — рабочие файлы PyInstaller
-    dist/LogaShot/   — portable-версия (LogaShot.exe + _internal/)
+    build/ — рабочие файлы PyInstaller
+    dist/LogaShot/ — portable-версия (LogaShot.exe + _internal/)
     dist/LogaShot/portable — маркер портативного режима
 
 Требования: PyInstaller установлен для текущего Python, иконка в assets/.
@@ -24,7 +24,7 @@ ASSETS = ROOT / "assets"
 DIST = ROOT / "dist" / "LogaShot"
 INTERNAL = DIST / "_internal"
 ICON = ASSETS / "LogaShot.ico"
-I18N = ROOT / "i18n"  # .qm переводов: кладём в сборку как данные (v0.5.0)
+I18N = ROOT / "i18n"  #.qm переводов: кладём в сборку как данные (v0.5.0)
 VERSION_FILE = ROOT / "dev" / "version_file.txt"
 
 # Модули Qt, которые в v0.1 не используются — исключаем для уменьшения веса.
@@ -83,7 +83,7 @@ _OTHER_EXCLUDES = [
     "sklearn",
 ]
 
-# PyWinRT (OCR, DS-7: Windows.Media.Ocr): проектции — Python-модули, но таблицу
+# PyWinRT (OCR, : Windows.Media.Ocr): проектции — Python-модули, но таблицу
 # типов `_table.pywinrt` рантайм читает из папки рядом с модулем (__spec__.origin),
 # а модули из PYZ реального пути не имеют. Поэтому хук dev/hooks/hook-winrt.py
 # кладёт winrt в сборку файлами, а таблицы идут данными (_winrt_args).
@@ -96,6 +96,27 @@ _WINRT_MODULES = [
     "winrt.windows.storage.streams",
 ]
 HOOKS = ROOT / "dev" / "hooks"
+OPENSSL = ROOT / "dev" / "openssl"
+_OPENSSL_DLLS = ("libcrypto-3-x64.dll", "libssl-3-x64.dll")
+
+
+def _openssl_args():
+    """OpenSSL-пара для TLS: проверка обновлений идёт по https.
+
+    Qt ждёт libcrypto-3-x64/libssl-3-x64 рядом с qopensslbackend. В установленном
+    PySide6 6.12 их нет, а в прежние сборки они попадали из окружения машины —
+    сборка была недетерминированной: 0.5.9 собрался без них, и проверка
+    обновлений в нём не работала бы. Держим пару в dev/openssl и кладём явно.
+    """
+    args = []
+    for name in _OPENSSL_DLLS:
+        path = OPENSSL / name
+        if not path.is_file():
+            print(f"Ошибка: нет {path} — сборка без TLS недопустима",
+                  file=sys.stderr)
+            raise SystemExit(1)
+        args += ["--add-binary", f"{os.fspath(path)};."]
+    return args
 
 
 def _winrt_args():
@@ -138,8 +159,8 @@ _TRIM = [
     "PySide6/Qt6OpenGL.dll",
     "PySide6/opengl32sw.dll",
     "PySide6/plugins/platforms/qdirect2d.dll",
-    # Лишние imageformats. ICO оставляем — QIcon загружает .ico через qico.dll,
-    # без него иконка трея в сборке не отображается. JPEG обязателен с DS-16:
+    # Лишние imageformats. ICO оставляем — QIcon загружает.ico через qico.dll,
+    # без него иконка трея в сборке не отображается. JPEG обязателен с :
     # это формат записи файла (настройка «Формат файла»), без qjpeg.dll
     # QPixmap.save(path, "JPG") возвращает False и скриншот не пишется.
     "PySide6/plugins/imageformats/qtiff.dll",
@@ -204,14 +225,8 @@ def _smoke(exe):
 
 def main():
     if not ICON.exists():
-        brand = Path("../../02_Концепт/Бренд/LogaShot_иконка.ico").resolve()
-        if brand.exists():
-            ASSETS.mkdir(parents=True, exist_ok=True)
-            shutil.copy(brand, ICON)
-            print("иконка скопирована из бренд-пакета")
-        else:
-            print(f"Ошибка: не найдена иконка {ICON}", file=sys.stderr)
-            return 1
+        print(f"Ошибка: не найдена иконка {ICON}", file=sys.stderr)
+        return 1
 
     qm_files = sorted(I18N.glob("*.qm"))
     if not qm_files:
@@ -236,12 +251,13 @@ def main():
         "--icon", str(ICON),
         "--version-file", str(VERSION_FILE),
         "--add-data", f"{ASSETS};assets",
-        # переводы: только .qm (исходные .ts в сборку не нужны); onedir кладёт
-        # данные в _internal/i18n — оттуда их читает i18n.qm_dir()
+        # переводы: только.qm (исходные.ts в сборку не нужны); onedir кладёт
+        # данные в _internal/i18n — оттуда их читает i18n.qm_dir
         *[arg for qm in qm_files
           for arg in ("--add-data", f"{qm};i18n")],
         "--additional-hooks-dir", str(HOOKS),
         *_winrt_args(),
+        *_openssl_args(),
         *excludes,
         str(SRC / "main.py"),
     ]
@@ -264,7 +280,7 @@ def main():
     print("\nсмоук-сборки: запуск exe на 4 с...")
     if os.environ.get("LOGA_SKIP_SMOKE") == "1":
         # Запуск exe на старте синхронизирует ключ автозагрузки в
-        # HKCU\...\Run. Там может стоять рабочий ключ владельца от
+        # HKCU\...\Run. Там может стоять рабочий ключ от
         # установленной версии — перезаписывать его смоуком нельзя.
         print("  смоук пропущен (LOGA_SKIP_SMOKE=1): exe пишет ключ Run")
         return 0

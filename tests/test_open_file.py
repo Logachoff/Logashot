@@ -1,4 +1,4 @@
-"""«Открыть файл» — последний сохранённый скриншот с панелей.
+""", часть 1: «Открыть файл» — файл текущего захвата на панели.
 
 Кнопка открывает сохранённый в ЭТОМ захвате файл через os.startfile; до
 сохранения она приглушена и отвечает тостом «Сначала сохраните — Enter».
@@ -32,7 +32,7 @@ def portable_settings(tmp_path, monkeypatch):
     """Настройки в tmp (портативный режим) — как в test_updates.
 
     Формат файла читается из настроек: без изоляции тесты зависели бы от
-    выбора формата в реестре (storage/format=jpg) и падали, ожидая .png.
+    выбора в реестре (storage/format=jpg) и падали, ожидая.png.
     """
     monkeypatch.setattr(s, "_app_dir", lambda: tmp_path)
     (tmp_path / "portable").touch()
@@ -61,7 +61,7 @@ def overlay():
 
 @pytest.fixture
 def shots_dir(tmp_path, monkeypatch, overlay):
-    """Папка сохранения — tmp: в Рисунки пользователя тесты не пишут."""
+    """Папка сохранения — tmp: в Рисунки тесты не пишут."""
     monkeypatch.setattr(canvas_mod.storage, "shot_dir", lambda home: tmp_path)
     overlay._saved_path = None
     overlay._update_open_file_button()
@@ -201,7 +201,7 @@ def test_new_capture_keeps_button_alive(overlay, shots_dir, toasts, monkeypatch)
     overlay._confirm()
     saved = overlay._saved_path
 
-    overlay._forget_saved()  # это делает CaptureOverlay.start() на новом захвате
+    overlay._forget_saved()  # это делает CaptureOverlay.start на новом захвате
 
     assert overlay._saved_path is None
     assert _button(overlay)._dimmed is False  # папка не пуста — открывать есть что

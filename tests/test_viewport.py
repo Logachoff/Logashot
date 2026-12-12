@@ -1,4 +1,4 @@
-"""P0-тесты чистого ядра вьюпорта пин-окна (viewport.py)."""
+"""P0-тесты чистого ядра вьюпорта пин-окна (viewport.py, /)."""
 
 import sys
 from pathlib import Path
@@ -40,7 +40,7 @@ class TestCenterOn:
 
 
 class TestInitialView:
-    FRAME = (3840, 1080)  # два монитора рядом
+    FRAME = (3840, 1080)  # два монитора, как у
     AVAIL = (1500, 800)
 
     def test_small_selection_zoom_100_window_fits_selection(self):
@@ -84,7 +84,7 @@ class TestInitialView:
 
 
 class TestScrollBars:
-    """Полосы прокрутки вьюпорта: видимость и синхронизация."""
+    """Полосы прокрутки вьюпорта (список доработок): видимость и синхронизация."""
 
     THICK = 10
 
