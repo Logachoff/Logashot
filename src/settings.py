@@ -109,6 +109,17 @@ def set_watermark_enabled(enabled):
     s.sync()
 
 
+def window_snap_enabled():
+    """Авто-выделение окна под курсором ; действует со следующего захвата."""
+    return _store().value("capture/window_snap", True, type=bool)
+
+
+def set_window_snap_enabled(enabled):
+    s = _store()
+    s.setValue("capture/window_snap", bool(enabled))
+    s.sync()
+
+
 def first_run_done():
     return _store().value("app/first_run_done", False, type=bool)
 

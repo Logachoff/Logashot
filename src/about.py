@@ -40,6 +40,7 @@ import updates
 import version
 
 SITE_URL = "https://logachoff.ru/"  # подтверждён 27.10
+LICENSE_URL = "https://github.com/Logachoff/Logashot/blob/main/LICENSE"
 AUTHOR = "Сергей Логачев"
 TITLE = "LogaShot"
 
@@ -81,6 +82,18 @@ def last_check_text(state, found, moment):
 
 def download_text():
     return QCoreApplication.translate("about", "Скачать")
+
+
+def open_source_text():
+    return QCoreApplication.translate("about", "Открытое ПО")
+
+
+def license_text():
+    return QCoreApplication.translate("about", "лицензия MIT")
+
+
+def license_hint():
+    return QCoreApplication.translate("about", "Открыть текст лицензии")
 
 _FLAT_BUTTON = (
     "QPushButton {{ border: none; background: transparent; color: {color};"
@@ -172,6 +185,33 @@ class AboutDialog(QWidget):
         self.link.linkActivated.connect(self._open_site)
         layout.addWidget(self.link)
 
+        # лицензия — одна строка: «Открытое ПО · лицензия MIT», ссылка ведёт
+        # на полный текст в публичном репозитории (список доработок)
+        license_row = QHBoxLayout()
+        license_row.setContentsMargins(0, 4, 0, 0)
+        license_row.setSpacing(4)
+        license_row.addStretch(1)
+        self.license_label = QLabel(open_source_text(), self)
+        self.license_label.setStyleSheet(
+            f"color: {theme.MUTED}; font-size: 12px;")
+        license_row.addWidget(self.license_label)
+        separator = QLabel("·", self)
+        separator.setStyleSheet(f"color: {theme.MUTED}; font-size: 12px;")
+        license_row.addWidget(separator)
+        self.license_link = QLabel(
+            f'<a href="{LICENSE_URL}" style="color: {theme.ACCENT};'
+            f' text-decoration: none;">{license_text()}</a>', self)
+        self.license_link.setTextFormat(Qt.TextFormat.RichText)
+        self.license_link.setTextInteractionFlags(
+            Qt.TextInteractionFlag.LinksAccessibleByMouse)
+        self.license_link.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.license_link.setToolTip(license_hint())
+        self.license_link.setStyleSheet("font-size: 12px;")
+        self.license_link.linkActivated.connect(self._open_license)
+        license_row.addWidget(self.license_link)
+        license_row.addStretch(1)
+        layout.addLayout(license_row)
+
         self.check_button = QPushButton(check_text(), self)
         self.check_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.check_button.setStyleSheet(_FLAT_BUTTON.format(
@@ -209,6 +249,10 @@ class AboutDialog(QWidget):
     def _open_site(self, _link=None):
         """Ссылка в диалоге: открываем сайт в системном браузере."""
         QDesktopServices.openUrl(QUrl(SITE_URL))
+
+    def _open_license(self, _link=None):
+        """Строка лицензии: полный текст LICENSE в системном браузере."""
+        QDesktopServices.openUrl(QUrl(LICENSE_URL))
 
     def _check_updates(self):
         """Кнопка: один запрос за раз, повторный клик во время него — no-op."""

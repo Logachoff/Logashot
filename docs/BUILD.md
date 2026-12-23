@@ -65,7 +65,7 @@ pyinstaller LogaShot.spec
 Бесшумная установка:
 
 ```cmd
-LogaShot_0.3.2_setup.exe /VERYSILENT /NORESTART
+LogaShot_0.8.0_setup.exe /VERYSILENT /NORESTART
 ```
 
 ## 3. Обновление версии

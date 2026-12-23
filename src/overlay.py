@@ -17,12 +17,16 @@ restore_from с тем же состоянием.
 """
 
 import ctypes
+import math
+import os
+import sys
 
 from PySide6.QtCore import (
     QCoreApplication,
     QEasingCurve,
     QPropertyAnimation,
     QRect,
+    QRectF,
     Qt,
     QTimer,
     Signal,
@@ -43,7 +47,9 @@ import screengrab
 import settings
 import theme
 import watermark
+import winlist
 from canvas import (
+    _CLICK_TOL,
     _DRAG_NONE,
     _FADE_MS,
     HANDLE_CURSORS,
@@ -143,6 +149,12 @@ class CaptureOverlay(AnnotationCanvas):
         self._screen = (0, 0, 1, 1)  # экран в локальных координатах виджета
         self._restored_from_pin = False
         self._drag_handle = -1
+        # : авто-выделение окна под курсором
+        self._snap_enabled = False  # тумблер на момент открытия захвата
+        self._snap_rects = []  # окна в координатах кадра, z-order сверху вниз
+        self._hover_rect = None  # окно под курсором (подсветка)
+        self._snap_pending = None  # окно, которое заберёт клик без сдвига
+        self._press_pos = None  # где нажали, в координатах кадра
 
         # Микроанимация: только прозрачность, ввод доступен с первого кадра
         self._fade = QPropertyAnimation(self, b"windowOpacity", self)
@@ -185,6 +197,12 @@ class CaptureOverlay(AnnotationCanvas):
         self._mosaicked = None
         self._blur_dirty = True
         self._hide_panel()
+        # : список окон снимаем до показа оверлея — кадр заморожен
+        self._snap_enabled = settings.window_snap_enabled()
+        self._snap_rects = self._collect_windows(vg) if self._snap_enabled else []
+        self._hover_rect = None
+        self._snap_pending = None
+        self._press_pos = None
         self.setWindowOpacity(0.0)
         self.show()
         self.raise_()
@@ -198,6 +216,8 @@ class CaptureOverlay(AnnotationCanvas):
     def cancel(self):
         """Отмена захвата: плавное исчезновение и сигнал наружу."""
         self._discard_text()
+        self._hover_rect = None
+        self._snap_pending = None
         self._closing = "cancel"
         self._fade.stop()
         self._fade.setStartValue(self.windowOpacity())
@@ -344,6 +364,83 @@ class CaptureOverlay(AnnotationCanvas):
         self.update()
         return True
 
+    # --- авто-выделение окна под курсором ---
+
+    def _collect_windows(self, vg):
+        """Прямоугольники видимых окон в координатах кадра (z-order сверху вниз).
+
+        Список снимается один раз при открытии захвата: кадр заморожен, живой
+        опрос бессмыслен. Любая ошибка Win32 — fail-soft: авто-выделение молча
+        выключено, ручное выделение работает как раньше.
+        """
+        try:
+            screens = []
+            for screen in QGuiApplication.screens():
+                logical = screen.geometry()
+                physical = screengrab.physical_geometry(screen)
+                screens.append(winlist.Screen(
+                    (logical.x(), logical.y(), logical.width(), logical.height()),
+                    (physical.x(), physical.y(), physical.width(), physical.height()),
+                    screen.devicePixelRatio(),
+                ))
+            origin = (vg.x(), vg.y())
+            return winlist.build(winlist.list_windows(), screens, origin, os.getpid())
+        except Exception as exc:  # noqa: BLE001 — fail-soft, захват не падает
+            print(f"Окна для авто-выделения не получены: {exc}", file=sys.stderr)
+            return []
+
+    def _update_hover(self, pos_view):
+        """Окно под курсором: подсветка до клика.
+
+        Перерисовываем только при смене окна — полный repaint оверлея на
+        каждое движение мыши был бы регрессией по скорости.
+        """
+        rect = None
+        if (self._snap_enabled and self._snap_rects
+                and self._selection is None and self._drag_mode == _DRAG_NONE):
+            rect = winlist.pick(self._snap_rects, self._to_frame(pos_view))
+        if rect != self._hover_rect:
+            self._hover_rect = rect
+            self.update()
+
+    def mouseMoveEvent(self, event):
+        if self._drag_mode == _DRAG_NONE:
+            self._update_hover(
+                (int(event.position().x()), int(event.position().y())))
+        super().mouseMoveEvent(event)
+
+    def _paint_snap_frame(self, painter, rect):
+        """Подсветка окна под курсором: контур акцентом и лёгкая дымка.
+
+        Только превью: в кадр не попадает, снимок не трогаем.
+        """
+        x, y, w, h = rect.x(), rect.y(), rect.width(), rect.height()
+        if w <= 0 or h <= 0:
+            return
+        painter.save()
+        painter.setPen(Qt.PenStyle.NoPen)
+        haze = QColor(theme.SNAP_HAZE)
+        haze.setAlpha(round(255 * theme.SNAP_HAZE_ALPHA))
+        painter.setBrush(haze)
+        painter.drawRect(rect)
+
+        # контур лежит СНАРУЖИ окна, ровно SNAP_FRAME_PX физических пикселей
+        transform = painter.deviceTransform()
+        scale = transform.m11() or 1.0
+        shift_x, shift_y = transform.dx(), transform.dy()
+        px = theme.SNAP_FRAME_PX
+        dx = math.floor(x * scale + shift_x + 0.5)
+        dy = math.floor(y * scale + shift_y + 0.5)
+        dw = math.floor((x + w) * scale + shift_x + 0.5) - dx
+        dh = math.floor((y + h) * scale + shift_y + 0.5) - dy
+        half = px / 2
+        painter.setPen(QPen(QColor(theme.ACCENT), px / scale))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawRect(QRectF((dx - half - shift_x) / scale,
+                                (dy - half - shift_y) / scale,
+                                (dw + px) / scale, (dh + px) / scale))
+        painter.restore()
+
     # --- хуки базового холста ---
 
     def _finish(self):
@@ -410,8 +507,15 @@ class CaptureOverlay(AnnotationCanvas):
     def _press_outer(self, pos):
         """Пустое место снаружи — новое выделение; аннотации привязаны
         к рамке и вместе с ней сгорают (новый холст)."""
+        had_selection = self._selection is not None
         self._drag_mode = _DRAG_DRAW
         self._drag_anchor = self._to_frame(pos)
+        self._press_pos = self._drag_anchor
+        # : клик без сдвига заберёт окно под курсором, драг — ручное
+        # выделение. Если выделение уже было — авто-выделение не вмешивается.
+        self._snap_pending = None
+        if self._snap_enabled and not had_selection:
+            self._snap_pending = winlist.pick(self._snap_rects, self._press_pos)
         self._selection = None
         self._objects = []
         self._history = History()
@@ -424,6 +528,14 @@ class CaptureOverlay(AnnotationCanvas):
     def _chrome_drag_move(self, pos):
         pos = self._to_frame(pos)
         if self._drag_mode == _DRAG_DRAW:
+            if self._snap_pending is not None:
+                # пока сдвиг в пределах порога — это ещё клик: выделение не
+                # рисуем, подсветка окна остаётся
+                if (abs(pos[0] - self._press_pos[0]) <= _CLICK_TOL
+                        and abs(pos[1] - self._press_pos[1]) <= _CLICK_TOL):
+                    return
+                self._snap_pending = None
+                self._hover_rect = None
             rect = geometry.normalize_rect(self._drag_anchor, pos)
             rect = geometry.clamp_to_screen(geometry.apply_min_size(rect), self._screen)
             self._selection = rect
@@ -443,6 +555,16 @@ class CaptureOverlay(AnnotationCanvas):
             self._place_panel()
 
     def _chrome_drag_release(self, mode, pos):
+        if mode == _DRAG_DRAW:
+            if self._snap_pending is not None:
+                # клик без сдвига: выделение ровно по окну, рамка остаётся
+                # редактируемой
+                self._selection = geometry.clamp_to_screen(
+                    self._snap_pending, self._screen)
+                self._snap_pending = None
+                self._hover_rect = None
+                self._blur_dirty = True
+            self._press_pos = None
         if mode == _DRAG_DRAW and self._selection is not None:
             perf.mark("release_chrome")
             self._fit_to_active_screen()
@@ -577,6 +699,8 @@ class CaptureOverlay(AnnotationCanvas):
         dim.setAlpha(_DIM_ALPHA)
         painter.fillRect(self.rect().translated(gx - ox, gy - oy), dim)
         if self._selection is None:
+            if self._hover_rect is not None:  # : подсветка окна под курсором
+                self._paint_snap_frame(painter, QRect(*self._hover_rect))
             painter.end()
             return
 

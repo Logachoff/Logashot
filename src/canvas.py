@@ -231,6 +231,8 @@ class AnnotationCanvas(QWidget):
         self._popups["settings"].hotkey_chosen.connect(self._on_hotkey_chosen)
         self._popups["settings"].quiet_hotkey_chosen.connect(self._on_quiet_hotkey_chosen)
         self._popups["settings"].suppress_toggled.connect(self._on_suppress_toggled)
+        self._popups["settings"].window_snap_toggled.connect(
+            self._on_window_snap_toggled)
         from tray import _apply_autostart
         self._popups["settings"].autostart_toggled.connect(_apply_autostart)
         for popup in self._popups.values():
@@ -1041,6 +1043,7 @@ class AnnotationCanvas(QWidget):
             target.set_quiet_hotkey_label(hotkey.combo_label(settings.quiet_hotkey()))
             target.set_suppress_prtscr(settings.suppress_prtscr())
             target.set_autostart(settings.autostart_enabled())
+            target.set_window_snap(settings.window_snap_enabled())
         btn = self._panel.button(name)
         top_left = btn.mapTo(self, QPoint(0, 0))
         target.adjustSize()
@@ -1152,6 +1155,14 @@ class AnnotationCanvas(QWidget):
             "canvas", "Водяной знак включён" if enabled else "Водяной знак выключен")
         self._show_toast(text)
         self.update()
+
+    def _on_window_snap_toggled(self, enabled):
+        """Тумблер авто-выделения окна.
+
+        Список окон снимается при открытии захвата, поэтому настройка
+        действует со следующего захвата — текущий не трогаем.
+        """
+        settings.set_window_snap_enabled(enabled)
 
     def _on_hotkey_chosen(self, combo):
         """Новое сочетание захвата: сохраняем и пересоздаём хук сразу,

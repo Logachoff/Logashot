@@ -687,6 +687,7 @@ class SettingsPopup(QFrame):
     quiet_hotkey_chosen = Signal(str)  # тихий скриншот всех экранов
     suppress_toggled = Signal(bool)
     autostart_toggled = Signal(bool)  # автозагрузка с Windows (список доработок)
+    window_snap_toggled = Signal(bool)  # авто-выделение окна под курсором
 
     @staticmethod
     def _modes_spec():
@@ -787,6 +788,21 @@ class SettingsPopup(QFrame):
         row.addWidget(self._autostart)
         layout.addLayout(row)
 
+        # : авто-выделение окна под курсором
+        row = QHBoxLayout()
+        row.setContentsMargins(10, 0, 10, 6)
+        hint = QLabel(
+            QCoreApplication.translate("panel", "Выделять окна под курсором"), self)
+        hint.setObjectName("hint")
+        row.addWidget(hint)
+        row.addStretch(1)
+        self._window_snap = _Toggle(QCoreApplication.translate(
+            "panel", "Клик по окну берёт его целиком, перетаскивание — "
+                     "ручное выделение"), self)
+        self._window_snap.clicked.connect(self.window_snap_toggled)
+        row.addWidget(self._window_snap)
+        layout.addLayout(row)
+
         self._reject_toast = None  # тост-отказ записи сочетания (держим ссылку)
 
     def _on_toggle(self, checked):
@@ -843,6 +859,9 @@ class SettingsPopup(QFrame):
 
     def set_autostart(self, enabled):
         self._autostart.setChecked(enabled)
+
+    def set_window_snap(self, enabled):
+        self._window_snap.setChecked(enabled)
 
 
 class SettingsWindow(SettingsPopup):

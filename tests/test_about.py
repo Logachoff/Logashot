@@ -64,6 +64,23 @@ def test_link_points_to_site_and_opens_browser(app, monkeypatch):
         dlg.close()
 
 
+def test_license_line_and_link(app, monkeypatch):
+    """Бэклог : строка лицензии в карточке, ссылка — на текст LICENSE."""
+    opened = _FakeDesktop()
+    monkeypatch.setattr(about, "QDesktopServices", opened)
+    dlg = about.AboutDialog()
+    try:
+        assert about.LICENSE_URL == (
+            "https://github.com/Logachoff/Logashot/blob/main/LICENSE")
+        assert dlg.license_label.text() == "Открытое ПО"
+        assert "лицензия MIT" in dlg.license_link.text()
+        assert about.LICENSE_URL in dlg.license_link.text()
+        dlg.license_link.linkActivated.emit(about.LICENSE_URL)  # клик
+        assert opened.urls == [about.LICENSE_URL]
+    finally:
+        dlg.close()
+
+
 def test_dialog_title_and_author(app):
     dlg = about.AboutDialog()
     try:

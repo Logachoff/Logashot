@@ -25,6 +25,9 @@ TRANSLATIONS = {
     "Закрыть": "Close",
     "версия {version}": "version {version}",
     "Автор: {author}": "Author: {author}",
+    "Открытое ПО": "Open source",
+    "лицензия MIT": "MIT license",
+    "Открыть текст лицензии": "Open the license text",
 
     # --- canvas ---
     "Текст аннотации": "Annotation text",
@@ -168,6 +171,11 @@ TRANSLATIONS = {
         "Taken by the silent screenshot — choose another",
     "Занято захватом — выбери другое сочетание":
         "Taken by capture — choose another combination",
+
+    # --- panel: авто-выделение окна под курсором ---
+    "Выделять окна под курсором": "Select windows under the cursor",
+    "Клик по окну берёт его целиком, перетаскивание — ручное выделение":
+        "Click a window to capture it whole; drag to select manually",
 
     # --- pin ---
     "Свернуть": "Minimize",
