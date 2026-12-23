@@ -8,7 +8,7 @@
 
 *A simple, lightweight Windows screenshot tool for quick everyday work — capture, annotate, pin, offline OCR. Fully local and private; interface in Russian and English.*
 
-Текущая версия — **0.7.0** (см. [CHANGELOG.md](CHANGELOG.md)).
+Текущая версия — **0.7.0** (см. [CHANGELOG.md](CHANGELOG.md)). Руководство пользователя — [Инструкция.md](Инструкция.md).
 
 ![Оверлей захвата: выделение области и панель инструментов](docs/assets/logashot_overlay.png)
 
@@ -144,6 +144,7 @@ dev/        сборка: PyInstaller-сборщик, генератор ико�
 scripts/    установщик Inno Setup, проверка лицензий зависимостей, сканер секретов
 assets/     иконки приложения и трея
 docs/       инструкция по сборке
+Инструкция.md  руководство пользователя
 ```
 
 ## Проверки
