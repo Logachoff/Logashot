@@ -21,11 +21,21 @@
 
 import math
 import tempfile
+import time
 from copy import deepcopy
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, QRect, Qt
+from PySide6.QtCore import (
+    QCoreApplication,
+    QEvent,
+    QPoint,
+    QPointF,
+    QRect,
+    QRectF,
+    Qt,
+    QTimer,
+)
 from PySide6.QtGui import (
     QColor,
     QFont,
@@ -33,6 +43,7 @@ from PySide6.QtGui import (
     QGuiApplication,
     QImage,
     QKeySequence,
+    QLinearGradient,
     QPainter,
     QPainterPath,
     QPen,
@@ -167,6 +178,14 @@ class AnnotationCanvas(QWidget):
         self._ocr = ocr.OcrWorker()
         self._ocr.finished.connect(self._on_ocr_finished)
         self._ocr.failed.connect(self._on_ocr_failed)
+        # Рамка выделения под OCR остаётся на время распознавания :
+        # по ней идёт скан-полоса, после результата гаснет
+        self._ocr_hold = None  # (x, y, w, h) в координатах кадра
+        self._ocr_hold_started = 0.0
+        self._ocr_hold_gen = 0
+        self._ocr_band_timer = QTimer(self)
+        self._ocr_band_timer.setInterval(30)
+        self._ocr_band_timer.timeout.connect(self._on_ocr_band_tick)
 
         # Клавиши : QShortcut — работают и при фокусе на кнопках
         # панели/попапов (тот же топ-левел). Пока редактируется текстовая
@@ -483,6 +502,7 @@ class AnnotationCanvas(QWidget):
             self._drag_mode = _DRAG_RECT
             self._drag_anchor = pos
         elif self._tool == "ocr":
+            self._clear_ocr_hold()  # новый выбор — старая рамка больше не нужна
             self._drag_mode = _DRAG_OCR
             self._drag_anchor = pos
         elif self._tool in ("text", "num"):
@@ -642,6 +662,7 @@ class AnnotationCanvas(QWidget):
                 rect = draft["rect"]
                 if rect[2] >= OCR_MIN and rect[3] >= OCR_MIN:
                     self._recognize_region(rect)
+                    self._hold_ocr_frame(rect)
         elif mode == _DRAG_CLICK:
             dist = math.hypot(pos[0] - self._drag_anchor[0],
                               pos[1] - self._drag_anchor[1])
@@ -1091,10 +1112,12 @@ class AnnotationCanvas(QWidget):
         """Результат распознавания (GUI-поток): буфер + тост по гайду тона."""
         if text:
             QGuiApplication.clipboard().setText(text)
+        self._finish_ocr_hold()
         self._show_toast(ocr.toast_text(text))
 
     def _on_ocr_failed(self, reason):
         """Движок недоступен: понятный тост, приложение продолжает работу."""
+        self._finish_ocr_hold()
         self._show_toast(QCoreApplication.translate(
             "canvas", "OCR недоступен: {reason}").format(reason=reason))
 
@@ -1673,7 +1696,7 @@ class AnnotationCanvas(QWidget):
         elif kind == "frame":
             self._paint_frame(painter, self._draft)
         elif kind == "ocr":
-            self._paint_dashed_frame(painter, QRect(*self._draft["rect"]))
+            self._paint_ocr_frame(painter, QRect(*self._draft["rect"]))
         else:
             self._paint_blur_preview(painter, self._draft["rect"])
 
@@ -1687,6 +1710,12 @@ class AnnotationCanvas(QWidget):
             })
         if self._draft is not None:
             self._paint_draft(painter)
+        if self._ocr_hold is not None:
+            progress = None
+            if theme.OCR_SCAN_BAND:
+                elapsed = time.monotonic() - self._ocr_hold_started
+                progress = (elapsed / theme.OCR_BAND_PERIOD) % 1.0
+            self._paint_ocr_frame(painter, QRect(*self._ocr_hold), progress)
 
     def _paint_blur_preview(self, painter, rect):
         """Превью блюра: полупрозрачная рамка со штриховой границей."""
@@ -1726,3 +1755,130 @@ class AnnotationCanvas(QWidget):
             painter.setPen(pen)
             for x_start, y_start, x_end, y_end in edges:
                 painter.drawLine(QPointF(x_start, y_start), QPointF(x_end, y_end))
+
+    # --- выделение под OCR: рамка, дымка, скан-полоса ---
+
+    def _paint_ocr_frame(self, painter, rect, progress=None):
+        """Рамка выделения под OCR: акцентная рамка, бело-голубая дымка и
+        мягкое свечение к краям.
+
+        Всё это — только превью поверх холста: в кадр для распознавания не
+        попадает, OCR получает чистый снапшот (дымка мешала бы движку).
+        """
+        x, y, w, h = rect.x(), rect.y(), rect.width(), rect.height()
+        if w <= 0 or h <= 0:
+            return
+        painter.save()
+        painter.setPen(Qt.PenStyle.NoPen)
+
+        haze = QColor(theme.OCR_HAZE)
+        haze.setAlpha(round(255 * theme.OCR_HAZE_ALPHA))
+        painter.setBrush(haze)
+        painter.drawRect(rect)
+
+        band = min(theme.OCR_GLOW_PX, w / 2, h / 2)
+        if band > 1:
+            glow = QColor(theme.OCR_GLOW)
+            glow.setAlpha(round(255 * theme.OCR_GLOW_ALPHA))
+            fade = QColor(glow)
+            fade.setAlpha(0)
+            strips = (
+                (QPointF(x, y), QPointF(x, y + band), QRect(x, y, w, band)),
+                (QPointF(x, y + h), QPointF(x, y + h - band), QRect(x, y + h - band, w, band)),
+                (QPointF(x, y), QPointF(x + band, y), QRect(x, y, band, h)),
+                (QPointF(x + w, y), QPointF(x + w - band, y), QRect(x + w - band, y, band, h)),
+            )
+            for start, stop, area in strips:
+                gradient = QLinearGradient(start, stop)
+                gradient.setColorAt(0.0, glow)
+                gradient.setColorAt(1.0, fade)
+                painter.setBrush(gradient)
+                painter.drawRect(area)
+
+        if progress is not None:
+            self._paint_ocr_band(painter, rect, progress)
+
+        # рамка лежит СНАРУЖИ выделения, ровно OCR_FRAME_PX физических пикселей
+        transform = painter.deviceTransform()
+        scale = transform.m11() or 1.0
+        shift_x, shift_y = transform.dx(), transform.dy()
+        px = theme.OCR_FRAME_PX
+        dx = math.floor(x * scale + shift_x + 0.5)
+        dy = math.floor(y * scale + shift_y + 0.5)
+        dw = math.floor((x + w) * scale + shift_x + 0.5) - dx
+        dh = math.floor((y + h) * scale + shift_y + 0.5) - dy
+        half = px / 2
+        painter.setPen(QPen(QColor(theme.ACCENT), px / scale))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawRect(QRectF((dx - half - shift_x) / scale, (dy - half - shift_y) / scale,
+                                (dw + px) / scale, (dh + px) / scale))
+
+        # тонкое белое кольцо вплотную к рамке (вариант A макета): на тёмном
+        # фоне акцентная рамка иначе сливается с фоном
+        rpx = theme.OCR_RING_PX
+        if rpx:
+            ring = QColor(theme.OCR_RING)
+            ring.setAlpha(round(255 * theme.OCR_RING_ALPHA))
+            rhalf = rpx / 2
+            painter.setPen(QPen(ring, rpx / scale))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRect(QRectF((dx - px - rhalf - shift_x) / scale,
+                                    (dy - px - rhalf - shift_y) / scale,
+                                    (dw + 2 * px + rpx) / scale,
+                                    (dh + 2 * px + rpx) / scale))
+        painter.restore()
+
+    def _paint_ocr_band(self, painter, rect, progress):
+        """Светлая полоса, идущая сверху вниз, пока идёт распознавание."""
+        x, y, w, h = rect.x(), rect.y(), rect.width(), rect.height()
+        band_h = max(18.0, h * 0.34)
+        top = y - band_h + (h + band_h) * progress
+        gradient = QLinearGradient(QPointF(0, top), QPointF(0, top + band_h))
+        transparent = QColor(255, 255, 255, 0)
+        middle = QColor(190, 220, 255, 77)
+        gradient.setColorAt(0.0, transparent)
+        gradient.setColorAt(0.5, middle)
+        gradient.setColorAt(1.0, transparent)
+        painter.save()
+        painter.setClipRect(rect)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(gradient)
+        painter.drawRect(QRectF(x, top, w, band_h))
+        painter.restore()
+
+    def _hold_ocr_frame(self, rect):
+        """Рамка остаётся на время распознавания: по ней идёт скан-полоса."""
+        self._ocr_hold_gen += 1
+        self._ocr_hold = tuple(rect)
+        self._ocr_hold_started = time.monotonic()
+        if theme.OCR_SCAN_BAND:
+            self._ocr_band_timer.start()
+        self.update()
+
+    def _finish_ocr_hold(self):
+        """Результат пришёл: рамка гаснет, но не раньше минимального времени."""
+        if self._ocr_hold is None:
+            return
+        elapsed = time.monotonic() - self._ocr_hold_started
+        delay = int((theme.OCR_HOLD_MS / 1000 - elapsed) * 1000)
+        gen = self._ocr_hold_gen
+        if delay > 0:
+            QTimer.singleShot(delay, lambda: self._clear_ocr_hold(gen))
+        else:
+            self._clear_ocr_hold(gen)
+
+    def _clear_ocr_hold(self, gen=None):
+        """Убрать рамку распознавания (gen защищает от устаревшего таймера)."""
+        if gen is not None and gen != self._ocr_hold_gen:
+            return
+        if self._ocr_hold is None:
+            return
+        self._ocr_hold = None
+        self._ocr_band_timer.stop()
+        self.update()
+
+    def _on_ocr_band_tick(self):
+        if self._ocr_hold is None:
+            self._ocr_band_timer.stop()
+            return
+        self.update()

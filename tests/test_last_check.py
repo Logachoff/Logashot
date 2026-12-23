@@ -17,8 +17,19 @@ from PySide6.QtWidgets import QApplication
 import about
 import settings as s
 import updates
+import version
 
 MOMENT = datetime(2026, 12, 1, 16, 0, 0)
+
+
+def _server_tag_above_app():
+    """Тег сервера заведомо выше версии приложения.
+
+    Иначе ответ будет «актуальная», а не «доступна новее»: тест ломался на
+    каждом бампе версии (0.6.0 → 0.7.0), теперь от версии не зависит.
+    """
+    major, minor, _patch = (int(part) for part in version.VERSION.split(".")[:3])
+    return f"v{major}.{minor + 1}.0"
 
 
 @pytest.fixture(scope="module")
@@ -156,20 +167,20 @@ def test_new_check_overwrites_card_and_settings(portable, app, fixed_now,
     dlg = about.AboutDialog()
     try:
         assert "0.5.1" in dlg.result_label.text()
-        # версия сервера должна быть выше версии приложения, иначе ответ
-        # будет «актуальная», а не «доступна новее» (проверка 0.6.0)
+        tag = _server_tag_above_app()
+        found = tag[1:]
         monkeypatch.setattr(updates, "_fetch_json",
-                            lambda url, done: done({"tag_name": "v0.7.0"}, None))
+                            lambda url, done: done({"tag_name": tag}, None))
         dlg.check_button.click()
         assert dlg.result_label.text() == (
-            "Доступна v0.7.0 · проверено 01.12.2026 16:00")
-        assert s.last_update_check() == (updates.NEWER, "0.7.0", MOMENT)
+            f"Доступна {tag} · проверено 01.12.2026 16:00")
+        assert s.last_update_check() == (updates.NEWER, found, MOMENT)
     finally:
         dlg.close()
 
     # карточка переоткрыта (новый экземпляр читает настройки) — строка новая
     fresh = about.AboutDialog()
     try:
-        assert "0.7.0" in fresh.result_label.text()
+        assert found in fresh.result_label.text()
     finally:
         fresh.close()
