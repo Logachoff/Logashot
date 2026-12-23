@@ -178,6 +178,7 @@ class CaptureOverlay(AnnotationCanvas):
         self._history = History()
         self._selected = None
         self._draft = None
+        self._clear_ocr_hold()  # прошлый захват: рамку сканирования не тянем
         self._set_tool(None)
         self._scale_percent = 100  # каждый новый захват — исходный масштаб
         self._forget_saved()  # и файла прошлого захвата у нас больше нет

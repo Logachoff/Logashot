@@ -12,20 +12,45 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 import pytest
 from PySide6.QtCore import QPoint
-from PySide6.QtGui import QColor, QImage, QPainter, QPixmap
+from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter, QPixmap
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
+import canvas
 import theme
 from overlay import CaptureOverlay
+
+
+class _StubClipboard:
+    """Буфер обмена тесты не трогают."""
+
+    def __init__(self):
+        self.text = None
+
+    def setText(self, text):
+        self.text = text
+
+
+class _GuiProxy:
+    def __init__(self, real, clipboard):
+        self._real = real
+        self._clipboard = clipboard
+
+    def clipboard(self):
+        return self._clipboard
+
+    def __getattr__(self, name):
+        return getattr(self._real, name)
 
 SELECTION = (10, 10, 400, 300)
 OCR_RECT = (100, 100, 200, 100)
 
 
 @pytest.fixture
-def overlay():
+def overlay(monkeypatch):
     QApplication.instance() or QApplication([])
+    monkeypatch.setattr(canvas, "QGuiApplication",
+                        _GuiProxy(QGuiApplication, _StubClipboard()))
     ov = CaptureOverlay()
     pm = QPixmap(800, 600)
     pm.fill(QColor("#ffffff"))
@@ -129,17 +154,32 @@ def test_scan_band_moves_down(overlay):
     assert late.pixelColor(*bottom).red() < late.pixelColor(*top).red() - 5
 
 
-def test_hold_starts_on_release_and_clears_after_result(overlay, monkeypatch):
+def test_hold_survives_until_the_band_finishes_its_pass(overlay, monkeypatch):
+    """Рамка и плашка ждут, пока скан-полоса добежит до конца прохода."""
     calls = []
     monkeypatch.setattr(overlay, "_recognize_region", lambda rect: calls.append(rect))
     _ocr_drag(overlay, [(150, 120), (260, 180)])
     assert len(calls) == 1
     assert overlay._ocr_hold is not None
     overlay._on_ocr_finished("текст")
-    assert overlay._ocr_hold is not None  # минимальное время показа
-    QTest.qWait(theme.OCR_HOLD_MS + 150)
+    # результат пришёл, но полоса ещё бежит: рамка на месте, плашки нет
+    assert overlay._ocr_hold is not None
+    assert not overlay._toasts
+    QTest.qWait(int(theme.OCR_BAND_PERIOD * 1000) + 200)
     assert overlay._ocr_hold is None
-    assert overlay._toasts  # тост по результату пришёл
+    assert overlay._toasts  # тост пришёл вместе с гашением рамки
+
+
+def test_result_after_frame_dropped_shows_toast_at_once(overlay, monkeypatch):
+    """Рамку уже сняли новым выделением — ждать нечего, тост сразу."""
+    monkeypatch.setattr(overlay, "_recognize_region", lambda rect: None)
+    _ocr_drag(overlay, [(150, 120), (260, 180)])
+    overlay._set_tool(None)
+    overlay._set_tool("ocr")
+    assert overlay._press_inside((160, 130))
+    assert overlay._ocr_hold is None
+    overlay._on_ocr_finished("текст")
+    assert overlay._toasts
 
 
 def test_new_drag_drops_previous_hold(overlay, monkeypatch):

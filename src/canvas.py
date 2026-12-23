@@ -183,6 +183,7 @@ class AnnotationCanvas(QWidget):
         self._ocr_hold = None  # (x, y, w, h) в координатах кадра
         self._ocr_hold_started = 0.0
         self._ocr_hold_gen = 0
+        self._ocr_pending = None  # тост по результату: ждёт конца прохода полосы
         self._ocr_band_timer = QTimer(self)
         self._ocr_band_timer.setInterval(30)
         self._ocr_band_timer.timeout.connect(self._on_ocr_band_tick)
@@ -1109,17 +1110,18 @@ class AnnotationCanvas(QWidget):
         self._ocr.start(self._snapshot.toImage().copy(self._physical_rect(rect)))
 
     def _on_ocr_finished(self, text):
-        """Результат распознавания (GUI-поток): буфер + тост по гайду тона."""
+        """Результат распознавания (GUI-поток): буфер сразу, тост — когда
+        скан-полоса добежит до конца, чтобы сканирование не выглядело
+        оборванным на полпути."""
         if text:
             QGuiApplication.clipboard().setText(text)
-        self._finish_ocr_hold()
-        self._show_toast(ocr.toast_text(text))
+        self._finish_ocr_hold(lambda: self._show_toast(ocr.toast_text(text)))
 
     def _on_ocr_failed(self, reason):
         """Движок недоступен: понятный тост, приложение продолжает работу."""
-        self._finish_ocr_hold()
-        self._show_toast(QCoreApplication.translate(
-            "canvas", "OCR недоступен: {reason}").format(reason=reason))
+        message = QCoreApplication.translate(
+            "canvas", "OCR недоступен: {reason}").format(reason=reason)
+        self._finish_ocr_hold(lambda: self._show_toast(message))
 
     def _on_scale_chosen(self, value):
         self._scale_percent = value
@@ -1849,33 +1851,54 @@ class AnnotationCanvas(QWidget):
     def _hold_ocr_frame(self, rect):
         """Рамка остаётся на время распознавания: по ней идёт скан-полоса."""
         self._ocr_hold_gen += 1
+        self._flush_ocr_pending()  # результат прошлого захода уже готов
         self._ocr_hold = tuple(rect)
         self._ocr_hold_started = time.monotonic()
         if theme.OCR_SCAN_BAND:
             self._ocr_band_timer.start()
         self.update()
 
-    def _finish_ocr_hold(self):
-        """Результат пришёл: рамка гаснет, но не раньше минимального времени."""
+    def _finish_ocr_hold(self, pending=None):
+        """Результат пришёл: рамка гаснет, когда скан-полоса добежит до конца.
+
+        Ждём конца текущего прохода полосы, а не «минимального времени»:
+        иначе рамка пропадает на середине, и сканирование выглядит оборванным.
+        Тост по результату показывается в тот же момент — вместе с рамкой.
+        """
+        if pending is not None:
+            self._ocr_pending = pending
         if self._ocr_hold is None:
+            self._flush_ocr_pending()
             return
+        target = (theme.OCR_BAND_PERIOD if theme.OCR_SCAN_BAND
+                  else theme.OCR_HOLD_MS / 1000)
         elapsed = time.monotonic() - self._ocr_hold_started
-        delay = int((theme.OCR_HOLD_MS / 1000 - elapsed) * 1000)
+        phase = elapsed % target
+        # полоса только что закончила проход (не начало сканирования) — ждать
+        # нечего; иначе ждём, пока она добежит до низа
+        remaining = 0.0 if (elapsed >= target and phase < 0.001) else target - phase
         gen = self._ocr_hold_gen
-        if delay > 0:
-            QTimer.singleShot(delay, lambda: self._clear_ocr_hold(gen))
+        if remaining > 0:
+            QTimer.singleShot(int(remaining * 1000),
+                              lambda: self._clear_ocr_hold(gen))
         else:
             self._clear_ocr_hold(gen)
+
+    def _flush_ocr_pending(self):
+        """Показать отложенный тост по результату распознавания."""
+        pending, self._ocr_pending = self._ocr_pending, None
+        if pending is not None:
+            pending()
 
     def _clear_ocr_hold(self, gen=None):
         """Убрать рамку распознавания (gen защищает от устаревшего таймера)."""
         if gen is not None and gen != self._ocr_hold_gen:
             return
-        if self._ocr_hold is None:
-            return
-        self._ocr_hold = None
-        self._ocr_band_timer.stop()
-        self.update()
+        if self._ocr_hold is not None:
+            self._ocr_hold = None
+            self._ocr_band_timer.stop()
+            self.update()
+        self._flush_ocr_pending()
 
     def _on_ocr_band_tick(self):
         if self._ocr_hold is None:
