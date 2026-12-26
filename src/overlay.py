@@ -186,6 +186,8 @@ class CaptureOverlay(AnnotationCanvas):
         self._closing = False
         self._restored_from_pin = False
         self._discard_text()
+        self._sizes = {}
+        self._badge_rect = QRect()
         self._objects = []
         self._history = History()
         self._selected = None
@@ -334,6 +336,7 @@ class CaptureOverlay(AnnotationCanvas):
             self._screen[2], self._screen[3],
         )
         self._selection = pin._selection
+        self._sizes = getattr(pin, "_sizes", {}).copy()
         self._objects = pin._objects
         self._history = pin._history
         self._scale_percent = pin._scale_percent
@@ -607,6 +610,7 @@ class CaptureOverlay(AnnotationCanvas):
             self._show_panel()  # режим «по Ctrl»: панель живёт, пока держишь
 
     def keyReleaseEvent(self, event):
+        super().keyReleaseEvent(event)
         if (event.key() == Qt.Key.Key_Control and not event.isAutoRepeat()
                 and settings.panel_mode() == settings.MODE_CTRL):
             self._hide_panel()
@@ -618,6 +622,7 @@ class CaptureOverlay(AnnotationCanvas):
         if self._selection is None:
             return
         perf.mark("panel_adjust")
+        self._panel.fit_width(self._screen[2] - 2 * panel_layout.EDGE_MARGIN)
         self._panel.adjustSize()
         self._panel.show()
         self._panel.raise_()
@@ -675,10 +680,12 @@ class CaptureOverlay(AnnotationCanvas):
         Расчёт — в координатах кадра, move — в локальных: переводим."""
         if self._selection is None or not self._panel.isVisible():
             return
+        self._panel.fit_width(self._screen[2] - 2 * panel_layout.EDGE_MARGIN)
         pos = panel_layout.panel_place(
             self._selection, (self._panel.width(), self._panel.height()), self._screen
         )
         self._panel.move(*self._to_view(pos))
+        self._sync_stepper()
         self._place_toast()  # тост перепривязывается к панели при её перемещении
 
     # --- отрисовка ---
@@ -686,6 +693,10 @@ class CaptureOverlay(AnnotationCanvas):
     def paintEvent(self, event):
         perf.mark("paint_begin")
         painter = QPainter(self)
+        if self._preview:
+            self._paint_preview(painter)
+            painter.end()
+            return
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         # Кадр и все аннотации рисуем в координатах кадра (как до введения
         # обрезки по монитору); трансформ сдвигает их под текущую геометрию
@@ -760,6 +771,7 @@ class CaptureOverlay(AnnotationCanvas):
             by = above_y
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(theme.NAVY))
+        self._badge_rect = QRect(*self._to_view((bx, by)), bw, bh)
         painter.drawRoundedRect(bx, by, bw, bh, 3, 3)
         painter.setPen(QColor(theme.BG))
         painter.drawText(bx + pad, by + pad + metrics.ascent() - 1, text)

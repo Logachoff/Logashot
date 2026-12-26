@@ -1,18 +1,4 @@
-"""Панель инструментов (спецификация v0.2 — мок v2.13).
-
-Одна спецификация (_PANEL_SPEC) для обеих панелей — захвата и пин-окна:
-тот же порядок кнопок, тултипы, веса и размер (правка 17.10:
-панель пин-окна — та же панель полного размера, одной строкой).
-20 кнопок (было 16): добавлены «Выбор» (V), «Маркер» (6),
-«Выделение области» (7), «Рамка» (8) — инструменты v0.2.
-Три уровня визуального веса (размер и цвет = частота использования):
-акцент — только «Копировать»; обычные — сохранить, инструменты разметки,
-OCR и «Пин» (заметность пина, решение 24.10: из ghost-группы
-выведен к обычным кнопкам); ghost (меньше, --muted) — папка, «в почту»,
-масштаб, настройки, закрыть. Dimmed-заглушек нет: OCR (5) с версии 0.3.0 —
-обычный работающий инструмент.
-Позиционирование — в чистом модуле panel_layout.
-"""
+"""Общие панели захвата и пина. Геометрия рядов — в panel_layout."""
 
 from PySide6.QtCore import QCoreApplication, QPoint, QRect, QRectF, Qt, Signal
 from PySide6.QtGui import (
@@ -31,13 +17,13 @@ from PySide6.QtWidgets import (
     QLabel,
     QPushButton,
     QVBoxLayout,
-    QWidget,
 )
 
 import hotkey
 import icons
 import panel_layout
 import settings
+import storage
 import theme
 import toast as toast_mod
 
@@ -58,8 +44,7 @@ def _rgba(hex_color, alpha):
 class IconButton(QAbstractButton):
     """Кнопка панели: своя SVG-иконка, hover/нажатие (scale.93)/фокус-кольцо.
 
-    Веса (спецификация 17.10): accent — заливка --accent, квадрат, без
-    подписи (только «Копировать»); обычная — полный размер; ghost —
+    Веса (спецификация 17.10): accent — заливка --accent и подпись (только «Копировать»); обычная — полный размер; ghost —
     меньше на _GHOST_DELTA, иконка --muted с прозрачностью, при hover
     загорается.
     """
@@ -88,6 +73,13 @@ class IconButton(QAbstractButton):
             self.setFixedSize(30, _BTN)  # монограмма чуть уже обычной (мок)
         else:
             self.setFixedSize(_BTN, _BTN)
+        if name == "copy":
+            font = self.font()
+            font.setPixelSize(13)
+            font.setWeight(QFont.Weight.DemiBold)
+            self.setFont(font)
+            self.setText(QCoreApplication.translate("panel", "Копировать"))
+            self.setFixedSize(max(126, self.fontMetrics().horizontalAdvance(self.text()) + 46), _BTN)
         self.setToolTip(tooltip)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
 
@@ -193,6 +185,16 @@ class IconButton(QAbstractButton):
             painter.drawEllipse(QRect(int(center.x() - radius),
                                       int(center.y() - radius),
                                       int(radius * 2), int(radius * 2)))
+        if self._name == "copy":
+            icon_rect.moveLeft(12)
+            painter.setPen(QColor(theme.BG))
+            painter.drawText(self.rect().adjusted(38, 0, -6, 0),
+                             Qt.AlignmentFlag.AlignCenter, self.text())
+        if self._active:
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(QPen(QColor(theme.OCR_GLOW), 1))
+            painter.drawRoundedRect(self.rect().adjusted(1, 1, -2, -2), 8, 8)
+            painter.drawLine(13, self.height() - 4, self.width() - 13, self.height() - 4)
         painter.drawPixmap(icon_rect, pm)
 
         # бейдж рисуем без scale — иначе уходит за края кнопки
@@ -217,21 +219,8 @@ class IconButton(QAbstractButton):
         if self._accent or self._active or hovered:
             return theme.BG
         if self._ghost:
-            return theme.MUTED  # ghost — редкое действие, цвет --muted
-        return theme.GRAY
-
-
-class _Divider(QWidget):
-    """Разделитель групп кнопок: 1 px, rgba(92,107,138,.25) из токенов."""
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setFixedSize(7, 20)  # линия 1 px по центру + поля 3 px (как в прототипе)
-
-    def paintEvent(self, event):
-        painter = QPainter(self)
-        painter.fillRect(3, 0, 1, self.height(), _rgba(theme.MUTED, 64))
-        painter.end()
+            return theme.LINE
+        return theme.PANEL
 
 
 # Состав и порядок панели (спецификация v0.2, мок v2.13); None — разделитель.
@@ -253,6 +242,7 @@ def panel_spec():
         ("blur", QCoreApplication.translate("panel", "Замазать чувствительное — мозаика, не чёрный квадрат · клавиша 3"), {}),
         ("marker", QCoreApplication.translate("panel", "Маркер — обведи, как в Paint · клавиша 6"), {}),
         ("hl", QCoreApplication.translate("panel", "Выделение области — подсвети текстовый кусок · клавиша 7"), {}),
+        ("spot", QCoreApplication.translate("panel", "Прожектор · Alt+7"), {}),
         ("frame", QCoreApplication.translate("panel", "Рамка — обведи прямоугольником, цвет как у аннотаций · клавиша 8"), {}),
         ("ocr", QCoreApplication.translate("panel", "OCR — выдели текст, он попадёт в буфер (локально, без облака) · клавиша 5"), {}),
         ("num", QCoreApplication.translate("panel", "Номер шага — клик · клавиша 4"), {}),
@@ -276,101 +266,102 @@ def spec_by_name(items=None):
     """Словарь «имя кнопки → (тултип, флаги)» из спецификации панели."""
     return {item[0]: (item[1], item[2]) for item in (items or panel_spec()) if item}
 
-_TOOLBAR_STYLE = (
-    f"#toolbar {{ background: {theme.INK}; border-radius: 14px;"
-    f" border: 1px solid rgba(92, 107, 138, 38); }}"  # кольцо.15 из токенов
-)
-
-
-def _make_button(name, spec, parent, on_trigger):
-    """Кнопка панели по имени из спецификации (panel_spec)."""
-    tooltip, flags = spec[name]
-    btn = IconButton(name, tooltip, parent, **flags)
-    btn.clicked.connect(lambda checked=False, n=name: on_trigger(n))
-    return btn
-
-
-def _fill_row(layout, spec, names, parent, on_trigger, buttons, draggable):
-    """Ряд кнопок панели; None в names — разделитель."""
-    for name in names:
-        if name is None:
-            div = _Divider(parent)
-            if draggable:
-                # клики по разделителю идут панели — таскание окна за шапку
-                div.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-            layout.addWidget(div)
-            continue
-        btn = _make_button(name, spec, parent, on_trigger)
-        layout.addWidget(btn)
-        buttons[name] = btn
-
-
 class ToolbarPanel(QFrame):
-    """Панель у выделения: тёмная (--ink), скругление 14 px, один ряд."""
-
-    triggered = Signal(str)  # имя нажатой кнопки
-
-    def __init__(self, parent):
-        super().__init__(parent)
-        self.setObjectName("toolbar")
-        self.setStyleSheet(_TOOLBAR_STYLE)
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(6, 6, 6, 6)
-        layout.setSpacing(2)
-        self._buttons = {}
-        items = panel_spec()
-        names = [item if item is None else item[0] for item in items]
-        _fill_row(layout, spec_by_name(items), names, self, self.triggered.emit,
-                  self._buttons, draggable=False)
-
-    def button(self, name):
-        return self._buttons[name]
-
-    def set_active_tool(self, name):
-        """Подсветить активный инструмент аннотаций; None — всё погасить."""
-        for tool in ("select", "arrow", "text", "blur", "num",
-                     "marker", "hl", "frame", "ocr"):
-            self._buttons[tool].set_active(tool == name)
-
-
-class PinPanel(QFrame):
-    """Панель пин-окна: ТА ЖЕ панель, что у захвата, одним рядом и того же
-    размера (спецификация 17.10 + правка 17.10: «сделай как
-    нижнее по размеру»). Одновременно — часть шапки окна: таскание за фон."""
+    """Одна геометрия для захвата и пина. Кнопки сохраняют размер при переносе."""
 
     triggered = Signal(str)
 
     def __init__(self, parent):
         super().__init__(parent)
-        self.setObjectName("toolbar")
-        self.setStyleSheet(_TOOLBAR_STYLE)
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(6, 6, 6, 6)
-        layout.setSpacing(2)
         self._buttons = {}
-        items = panel_spec()
-        names = [item if item is None else item[0] for item in items]
-        _fill_row(layout, spec_by_name(items), names, self, self.triggered.emit,
-                  self._buttons, draggable=True)
-        # «Пин» здесь — обратное действие: тултип «снять с пина» (мок v2.11)
-        # и нажатое состояние (подсветка --navy), иначе неочевидно, что
-        # кнопка — переключатель обратно в оверлей (правка 17.10)
-        pin_btn = self._buttons["pin"]
-        pin_btn.setToolTip(
-            QCoreApplication.translate("panel", "Снять с пина — вернуться к захвату"))
-        pin_btn.set_active(True)
-        self._drag_origin = None  # QPoint глобальный, пока тащим окно
+        self._group = []
+        self._backgrounds = []
+        self._fit_key = None
+        group = 0
+        for item in panel_spec():
+            if item is None:
+                continue
+            name, hint, flags = item
+            if name == "select":
+                group = 1
+            if name == "folder":
+                group = 2
+            if name in ("arrow", "frame", "blur", "hl", "spot"):
+                if name == "arrow":
+                    hint += QCoreApplication.translate("panel", " · Shift — шаг 45°")
+                else:
+                    hint += QCoreApplication.translate("panel", " · Shift — квадрат")
+            if name in ("arrow", "frame", "blur", "hl", "spot", "text", "num", "marker"):
+                hint += QCoreApplication.translate(
+                    "panel", " · Колесо — изменить · Двойной клик по кнопке — сбросить")
+            if name == "copy":
+                hint += QCoreApplication.translate("panel", " · Удерживайте пробел для просмотра")
+            btn = IconButton(name, hint, self, **flags)
+            btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            btn.clicked.connect(lambda checked=False, n=name: self.triggered.emit(n))
+            self._buttons[name] = btn
+            self._group.append(group)
+        self.fit_width(100000)
+
+    def fit_width(self, available, *, titlebar_close=False):
+        if self._fit_key == (available, titlebar_close):
+            return
+        self._fit_key = available, titlebar_close
+        pairs = [(button, group) for (key, button), group in zip(
+            self._buttons.items(), self._group) if not (titlebar_close and key == "cancel")]
+        self.button("cancel").setHidden(titlebar_close)
+        widths = [b.width() for b, _ in pairs]
+        groups = [g for _, g in pairs]
+        rows = panel_layout.toolbar_rows(widths, groups, available)
+        self._backgrounds.clear()
+        total = max(row[3] for row in rows)
+        self.setFixedSize(total, 54 * len(rows))
+        for index, (lo, hi, gap, width) in enumerate(rows):
+            y = index * 54
+            free = total - width
+            x = free // 2 + 6
+            start = x
+            for i in range(lo, hi):
+                button, group = pairs[i]
+                if i > lo and groups[i-1] != group:
+                    x += gap * 6
+                    start = x
+                button.move(x, y + (54 - button.height()) // 2)
+                x += widths[i]
+                if i + 1 == hi or groups[i+1] != group:
+                    margin = 4 if gap else 0
+                    rect = QRect(start - margin, y + 1, x - start + margin * 2, 52)
+                    self._backgrounds.append((rect, group))
+                x += gap
+        self.update()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        for rect, group in self._backgrounds:
+            painter.setBrush(QColor(theme.INK if group == 1 else theme.NAVY))
+            painter.drawRoundedRect(rect, 10, 10)
+        painter.end()
 
     def button(self, name):
         return self._buttons[name]
 
     def set_active_tool(self, name):
         for tool in ("select", "arrow", "text", "blur", "num",
-                     "marker", "hl", "frame", "ocr"):
+                     "marker", "hl", "spot", "frame", "ocr"):
             self._buttons[tool].set_active(tool == name)
 
-    # таскание окна за шапку: клики по кнопкам не доходят сюда (их едят
-    # кнопки), а фон панели и разделители — тащат окно
+
+class PinPanel(ToolbarPanel):
+    def __init__(self, parent):
+        super().__init__(parent)
+        pin_btn = self._buttons["pin"]
+        pin_btn.setToolTip(
+            QCoreApplication.translate("panel", "Снять с пина — вернуться к захвату"))
+        pin_btn.set_active(True)
+        self._drag_origin = None
+
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
             self._drag_origin = event.globalPosition().toPoint()
@@ -417,7 +408,7 @@ class ScalePopup(QFrame):
         layout.setSpacing(0)
         label = QLabel(QCoreApplication.translate("panel", "МАСШТАБ ФАЙЛА"), self)
         label.setStyleSheet(
-            f"color: {theme.LINE}; font-size: 11px; padding: 4px 10px 6px;")
+            f"color: {theme.MUTED}; font-size: 11px; padding: 4px 10px 6px;")
         layout.addWidget(label)
         self._options = {}
         for value, text in self._scale_presets():
@@ -427,7 +418,17 @@ class ScalePopup(QFrame):
             btn.clicked.connect(lambda checked=False, v=value: self.scale_chosen.emit(v))
             layout.addWidget(btn)
             self._options[value] = btn
+        self._dimensions = QLabel(self)
+        self._dimensions.setStyleSheet(f"color:{theme.MUTED};padding:5px 10px;")
+        layout.addWidget(self._dimensions)
         self.set_scale(100)
+
+    def set_dimensions(self, w, h):
+        for value, text in self._scale_presets():
+            a, b = storage.scale_size((w, h), value)
+            self._options[value].setText(f"{text}   {a} × {b}")
+        self._dimensions.setText(QCoreApplication.translate(
+            "panel", "В буфере всегда {w} × {h}").format(w=w, h=h))
 
     def set_scale(self, value):
         for v, btn in self._options.items():
@@ -509,14 +510,9 @@ class ColorPopup(QFrame):
 
 
 class ObjectColorButton(QAbstractButton):
-    """Плавающая кнопка цвета у выбранного объекта.
+    """Цветная точка в левой части плашки свойств объекта."""
 
-    Маленький квадрат текущего цвета объекта — как точка на кнопке «Цвет»
-    панели (IconButton.set_fill_color). Ставится холстом снаружи рамки
-    объекта; клик открывает тот же попап цвета, привязанный к кнопке.
-    """
-
-    SIZE = 18  # сторона кнопки в координатах виджета, px (не масштабируется зумом)
+    SIZE = 40  # сторона кнопки в координатах виджета, px (не масштабируется зумом)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -534,15 +530,12 @@ class ObjectColorButton(QAbstractButton):
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        # тёмная обводка + светлый кант: квадрат читается и на светлом кадре,
-        # и на фирменном тёмном фоне пин-окна
-        rect = self.rect().adjusted(0, 0, -1, -1)
-        painter.setPen(QPen(QColor(theme.NAVY), 1))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(theme.NAVY))
+        painter.drawRoundedRect(self.rect(), 9, 9)
         painter.setBrush(self._color)
-        painter.drawRoundedRect(rect, 4, 4)
-        painter.setPen(QPen(_rgba(theme.BG, 140), 1))
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.drawRoundedRect(rect.adjusted(2, 2, -2, -2), 2, 2)
+        painter.setPen(QPen(QColor(theme.LINE), 1))
+        painter.drawEllipse(self.rect().center(), 8, 8)
         painter.end()
 
 
@@ -710,10 +703,13 @@ class SettingsPopup(QFrame):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 6)
         layout.setSpacing(0)
-        title = QLabel(QCoreApplication.translate("panel", "НАСТРОЙКИ"), self)
-        title.setStyleSheet(
-            f"color: {theme.LINE}; font-size: 11px; padding: 4px 10px 6px;")
-        layout.addWidget(title)
+        def section(label):
+            title = QLabel(label, self)
+            title.setStyleSheet(
+                f"color:{theme.INK}; font-size:12px; font-weight:600; padding:6px 10px;")
+            layout.addWidget(title)
+
+        section(QCoreApplication.translate("panel", "Захват"))
         self._modes = {}
         for value, text in self._modes_spec():
             btn = QPushButton(text, self)
@@ -723,19 +719,6 @@ class SettingsPopup(QFrame):
             layout.addWidget(btn)
             self._modes[value] = btn
 
-        row = QHBoxLayout()
-        row.setContentsMargins(10, 8, 10, 6)
-        hint = QLabel(QCoreApplication.translate("panel", "Полоска-визитка"), self)
-        hint.setObjectName("hint")
-        row.addWidget(hint)
-        row.addStretch(1)
-        self._toggle = _Toggle(QCoreApplication.translate(
-            "panel", "«Снято в LogaShot» в углу кадра — свободно отключается"), self)
-        self._toggle.clicked.connect(self._on_toggle)
-        row.addWidget(self._toggle)
-        layout.addLayout(row)
-
-        # фича v0.2: сочетание захвата (запись по клику) и перехват PrtScr
         row = QHBoxLayout()
         row.setContentsMargins(10, 2, 10, 0)
         hint = QLabel(QCoreApplication.translate("panel", "Горячая клавиша"), self)
@@ -747,7 +730,6 @@ class SettingsPopup(QFrame):
         row.addWidget(self._hotkey_btn)
         layout.addLayout(row)
 
-        # : тихий скриншот всех экранов — свой хоткей, дубли запрещены
         row = QHBoxLayout()
         row.setContentsMargins(10, 2, 10, 0)
         hint = QLabel(
@@ -774,21 +756,6 @@ class SettingsPopup(QFrame):
         row.addWidget(self._suppress)
         layout.addLayout(row)
 
-        # фича v0.2 (список доработок): самопрописывание в автозагрузку Windows
-        row = QHBoxLayout()
-        row.setContentsMargins(10, 0, 10, 6)
-        hint = QLabel(
-            QCoreApplication.translate("panel", "Запускать вместе с Windows"), self)
-        hint.setObjectName("hint")
-        row.addWidget(hint)
-        row.addStretch(1)
-        self._autostart = _Toggle(QCoreApplication.translate(
-            "panel", "LogaShot будет в трее сразу после входа в Windows"), self)
-        self._autostart.clicked.connect(self.autostart_toggled)
-        row.addWidget(self._autostart)
-        layout.addLayout(row)
-
-        # : авто-выделение окна под курсором
         row = QHBoxLayout()
         row.setContentsMargins(10, 0, 10, 6)
         hint = QLabel(
@@ -803,6 +770,36 @@ class SettingsPopup(QFrame):
         row.addWidget(self._window_snap)
         layout.addLayout(row)
 
+        section(QCoreApplication.translate("panel", "Сохранение"))
+        row = QHBoxLayout()
+        row.setContentsMargins(10, 8, 10, 6)
+        hint = QLabel(QCoreApplication.translate("panel", "Полоска-визитка"), self)
+        hint.setObjectName("hint")
+        row.addWidget(hint)
+        row.addStretch(1)
+        self._toggle = _Toggle(QCoreApplication.translate(
+            "panel", "«Снято в LogaShot» в углу кадра — свободно отключается"), self)
+        self._toggle.clicked.connect(self._on_toggle)
+        row.addWidget(self._toggle)
+        layout.addLayout(row)
+
+        self._format_index = layout.count()
+        section(QCoreApplication.translate("panel", "Приложение"))
+        row = QHBoxLayout()
+        row.setContentsMargins(10, 0, 10, 6)
+        hint = QLabel(
+            QCoreApplication.translate("panel", "Запускать вместе с Windows"), self)
+        hint.setObjectName("hint")
+        row.addWidget(hint)
+        row.addStretch(1)
+        self._autostart = _Toggle(QCoreApplication.translate(
+            "panel", "LogaShot будет в трее сразу после входа в Windows"), self)
+        self._autostart.clicked.connect(self.autostart_toggled)
+        row.addWidget(self._autostart)
+        layout.addLayout(row)
+
+        for label in self.findChildren(QLabel, "hint"):
+            label.setMinimumWidth(label.sizeHint().width() + 6)
         self._reject_toast = None  # тост-отказ записи сочетания (держим ссылку)
 
     def _on_toggle(self, checked):
@@ -914,7 +911,7 @@ class SettingsWindow(SettingsPopup):
             self._format.addItem(value.upper(), value)
         self._format.currentIndexChanged.connect(self._on_format)
         row.addWidget(self._format)
-        self.layout().addLayout(row)
+        self.layout().insertLayout(self._format_index, row)
 
     def _on_format(self, index):
         self.format_chosen.emit(self._format.itemData(index))

@@ -231,10 +231,11 @@ def test_set_user_size_changes_reference():
     pin, overlay = make_pin()
     try:
         # ширина не может быть меньше панели — берём размер выше минимума
-        pin.set_user_size(1000, 500)
-        assert (pin.width(), pin.height()) == (1000, 500)
+        target = max(1000, pin.minimumWidth() + 40)
+        pin.set_user_size(target, 500)
+        assert (pin.width(), pin.height()) == (target, 500)
         platform_resize(pin)
-        assert (pin.width(), pin.height()) == (1000, 500)
+        assert (pin.width(), pin.height()) == (target, 500)
     finally:
         pin.close()
         overlay.close()

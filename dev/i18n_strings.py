@@ -10,6 +10,19 @@
 """
 
 TRANSLATIONS = {
+    "Копировать": "Copy",
+    "Уменьшить · колесо вниз": "Decrease · Scroll down",
+    "Увеличить · колесо вверх": "Increase · Scroll up",
+    "Авто": "Auto",
+    "Прожектор · Alt+7": "Spotlight · Alt+7",
+    " · Shift — шаг 45°": " · Shift — 45° increments",
+    " · Shift — квадрат": " · Shift — square",
+    " · Колесо — изменить · Двойной клик по кнопке — сбросить": " · Scroll to adjust · Double-click the button to reset",
+    " · Удерживайте пробел для просмотра": " · Hold Space to preview",
+    "В буфере всегда {w} × {h}": "Clipboard always {w} × {h}",
+    "Захват": "Capture",
+    "Сохранение": "Saving",
+    "Приложение": "Application",
     # --- about ---
     "Проверить обновления": "Check for updates",
     "Проверяю…": "Checking…",

@@ -65,3 +65,30 @@ def toast_place(panel, size, screen):
     if ty < sy + EDGE_MARGIN:
         ty = py + ph + TOAST_GAP
     return tx, ty
+
+
+def toolbar_rows(widths, groups, available, reserve=0):
+    """Первый подходящий ряд, затем минимальные интервалы и только затем перенос.
+
+    reserve — управление окном справа в последнем ряду полного пина.
+    """
+    def width(lo, hi, gap):
+        return (sum(widths[lo:hi]) + 12 +
+                sum(gap + (gap * 6 if groups[i] != groups[i - 1] else 0)
+                    for i in range(lo + 1, hi)))
+
+    n = len(widths)
+    for gap in (2, 0):
+        total = width(0, n, gap)
+        if total + reserve <= available:
+            return [(0, n, gap, total)]
+    # Приоритет переноса между целыми группами, затем баланса строк.
+    for gap in (2, 0):
+        options = []
+        for i in range(1, n):
+            a, b = width(0, i, gap), width(i, n, gap)
+            options.append(((max(0, max(a, b + reserve) - available), groups[i] == groups[i-1],
+                             abs(a - b - reserve)), [(0, i, gap, a), (i, n, gap, b)]))
+        score, rows = min(options)
+        if not score[0] or gap == 0:
+            return rows

@@ -18,6 +18,8 @@
 объектов — hl/frame/блюр/текст — за любой из 4 углов, и).
 """
 
+import math
+
 ARROW_HIT_TOL = 6  # допуск клика по линии стрелки, px
 ANCHOR_HALF = 4  # половина стороны опорной точки стрелки / уголка, px
 MIN_RECT = 24  # минимальная рамка блюра, px (как у выделения)
@@ -49,7 +51,7 @@ _COLORED = ("arrow", "text", "num", "marker", "frame")  # типы, которы
 
 # Прямоугольные объекты: ровно 4 угловые ручки, боковых нет.
 # Номер — круглый бейдж, у него остаётся один уголок BR.
-_RECT_HANDLES = ("hl", "frame", "blur", "text")
+_RECT_HANDLES = ("spot", "hl", "frame", "blur", "text")
 
 
 def next_number(objects):
@@ -119,7 +121,7 @@ def hit_arrow(obj, pos, tol=ARROW_HIT_TOL):
 
 def object_rect(obj):
     """Охватывающий прямоугольник объекта (любой тип, включая стрелку)."""
-    if obj["type"] in ("text", "blur", "hl", "frame"):
+    if obj["type"] in ("text", "blur", "hl", "spot", "frame"):
         return obj["rect"]
     if obj["type"] == "num":
         cx, cy = obj["pos"]
@@ -137,7 +139,7 @@ def hit_marker(obj, pos, tol=ARROW_HIT_TOL):
     """Клик попал в росчерк маркера? Проверяем расстояние до сегментов
     ломаной через все точки (рисуем круги радиуса MARKER_DOT_RADIUS)."""
     pts = obj["pts"]
-    lim = tol + MARKER_DOT_RADIUS
+    lim = tol + obj.get("width", MARKER_WIDTH) / 2
     for i in range(len(pts) - 1):
         if _dist_to_segment(pos, pts[i], pts[i + 1]) <= lim:
             return True
@@ -159,7 +161,7 @@ def hit_object(obj, pos, tol=ARROW_HIT_TOL):
     px, py = pos
     outer = x - tol <= px <= x + w + tol and y - tol <= py <= y + h + tol
     if obj["type"] == "frame":
-        inner = FRAME_BORDER_W + tol
+        inner = obj.get("width", FRAME_BORDER_W) + tol
         inside = (x + inner <= px <= x + w - inner
                   and y + inner <= py <= y + h - inner)
         return outer and not inside
@@ -169,10 +171,14 @@ def hit_object(obj, pos, tol=ARROW_HIT_TOL):
 def topmost_at(objects, pos, tol=ARROW_HIT_TOL):
     """Индекс верхнего объекта под точкой или None (рисуем снизу вверх —
     поздний в списке = выше)."""
+    spot = None
     for i in range(len(objects) - 1, -1, -1):
         if hit_object(objects[i], pos, tol):
-            return i
-    return None
+            if objects[i]["type"] != "spot":
+                return i
+            if spot is None:
+                spot = i
+    return spot
 
 
 # --- ручки редактирования ---
@@ -251,3 +257,56 @@ def resize_rect_corner(rect, corner, pos, min_size=MIN_RECT):
     else:
         bottom = max(py, top + min_size)
     return left, top, right - left, bottom - top
+
+
+# Ключ свойства, стандарт, шаг, нижний и верхний предел.
+# Для мозаики None означает автоматический расчёт при каждом ресайзе.
+# Заливка хранит прозрачность в процентах, а прожектор — затемнение.
+PARAMS = {
+    "arrow": ("width", 3, 1, 1, 40),
+    "frame": ("width", FRAME_BORDER_W, 1, 1, 40),
+    "marker": ("width", MARKER_WIDTH, 0.5, 0.5, 40),
+    "text": ("size", TEXT_SIZE, 2, TEXT_MIN_SIZE, TEXT_MAX_SIZE),
+    "num": ("radius", NUM_RADIUS, 2, 10, 60),
+    "blur": ("block", None, 2, 8, 10000),
+    "hl": ("transparency", 68, 5, 0, 100),
+    "spot": ("dim", 50, 5, 0, 100),
+}
+
+
+def step_value(kind, value, steps):
+    """0 — сброс. Из авто-режима без объекта начинаем с минимального блока."""
+    _, default, step, low, high = PARAMS[kind]
+    if steps == 0:
+        return default
+    if value is None:
+        if steps < 0:
+            return None
+        value = low
+    return min(high, max(low, value + step * steps))
+
+
+def snap_tip(origin, tip, bounds):
+    """Проекция на ближайший луч с шагом 45°, без излома у границ."""
+    x, y = origin
+    dx, dy = tip[0] - x, tip[1] - y
+    angle = round(math.atan2(dy, dx) * 4 / math.pi) * math.pi / 4
+    i, j = round(math.cos(angle)), round(math.sin(angle))
+    distance = round((dx * i + dy * j) / (i * i + j * j))
+    if i:
+        distance = min(distance, bounds[0] - x if i > 0 else x)
+    if j:
+        distance = min(distance, bounds[1] - y if j > 0 else y)
+    return x + i * max(distance, 0), y + j * max(distance, 0)
+
+
+def square(origin, pos, bounds, corner=None, minimum=0):
+    """При правке стороны не переворачиваются через закреплённый угол."""
+    x, y = origin
+    west = pos[0] < x if corner is None else corner in (0, 3)
+    north = pos[1] < y if corner is None else corner in (0, 1)
+    w = x - pos[0] if west else pos[0] - x
+    h = y - pos[1] if north else pos[1] - y
+    limit = min(x if west else bounds[0] - x, y if north else bounds[1] - y)
+    side = max(0, min(limit, max(minimum, w, h)))
+    return x - side if west else x, y - side if north else y, side, side

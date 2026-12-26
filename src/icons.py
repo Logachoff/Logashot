@@ -11,6 +11,10 @@ from PySide6.QtSvg import QSvgRenderer
 
 # Контурные иконки: viewBox 0 0 24 24, stroke 1.8, скруглённые концы линий
 _STROKE = {
+    "step_down": '<path d="M5 9l7 7 7-7"/>',
+    "step_up": '<path d="M5 15l7-7 7 7"/>',
+    "spot": '<circle cx="12" cy="12" r="5"/>'
+            '<path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/>',
     "copy": '<rect x="9" y="9" width="12" height="12" rx="2"/>'
             '<path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
     "save": '<path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 19h16"/>',

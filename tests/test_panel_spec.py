@@ -1,7 +1,7 @@
 """P0-тесты спецификации панели (мок v2.13, спека v0.2).
 
-Порядок и состав кнопок (21 кнопка: 20 из v0.2 — select/marker/hl/frame —
-и «Открыть файл» из после «папки»),
+Порядок и состав кнопок (22 кнопки: 20 из v0.2 — select/marker/hl/frame —
+плюс «Прожектор» и «Открыть файл» из после «папки»),
 флаги весов (accent только «Копировать», ghost — редкие действия без
 пина: заметность пина, решение 24.10, dimmed-заглушек нет — OCR с 0.3.0
 обычный инструмент), один ряд
@@ -22,7 +22,7 @@ from panel import _BTN, _GHOST_DELTA
 # порядок кнопок по спецификации v0.2 + «Открыть файл»
 EXPECTED_ORDER = [
     "copy", None,
-    "save", "select", "arrow", "text", "blur", "marker", "hl", "frame",
+    "save", "select", "arrow", "text", "blur", "marker", "hl", "spot", "frame",
     "ocr", "num", "color", "undo", None,
     "folder", "open_file", "mail", "resize", "pin", None,
     "settings", "cancel", None,
@@ -32,7 +32,7 @@ EXPECTED_ORDER = [
 # ghost — редкие действия; «Пин» из ghost исключён (заметность, 24.10)
 GHOST_BUTTONS = {"folder", "open_file", "mail", "resize", "settings", "cancel"}
 NORMAL_BUTTONS = {"save", "select", "arrow", "text", "blur", "marker",
-                  "hl", "frame", "ocr", "num", "color", "undo", "pin"}
+                  "hl", "spot", "frame", "ocr", "num", "color", "undo", "pin"}
 
 
 @pytest.fixture(scope="module")
@@ -51,9 +51,9 @@ def test_order_matches_spec():
     assert names == EXPECTED_ORDER
 
 
-def test_panel_has_21_buttons():
+def test_panel_has_22_buttons():
     count = sum(1 for item in panel.panel_spec() if item is not None)
-    assert count == 21
+    assert count == 22
 
 
 def test_weights_accent_only_copy():
@@ -87,7 +87,8 @@ def test_badge_only_resize():
 
 def test_capture_panel_sizes(qapp):
     tb = panel.ToolbarPanel(None)
-    assert tb.button("copy").width() == _BTN  # акцент — квадрат, без подписи
+    assert tb.button("copy").width() >= 126
+    assert tb.button("copy").text() == "Копировать"
     assert tb.button("save").width() == _BTN
     assert tb.button("pin").width() == _BTN  # пин — полного размера (24.10)
     for name in GHOST_BUTTONS:
@@ -98,17 +99,15 @@ def test_capture_panel_sizes(qapp):
 
 def test_pin_panel_single_row_same_size(qapp):
     pp = panel.PinPanel(None)
-    from PySide6.QtWidgets import QHBoxLayout
-    lay = pp.layout()
-    assert isinstance(lay, QHBoxLayout)  # один ряд, без вложенных рядов
-    for i in range(lay.count()):
-        assert lay.itemAt(i).layout() is None  # нет подрядов — одна строка
+    pp.fit_width(1920)
+    assert pp.height() == 54
+    assert len({b.geometry().center().y() for b in pp._buttons.values()}) == 1
     # полный набор кнопок, тот же, что у захвата
     for name in EXPECTED_ORDER:
         if name is not None:
             assert pp.button(name) is not None, name
     # размеры — как у панели захвата (правка 17.10)
-    assert pp.button("copy").width() == _BTN
+    assert pp.button("copy").width() >= 126
     assert pp.button("save").width() == _BTN
     assert pp.button("pin").width() == _BTN
     for name in GHOST_BUTTONS:

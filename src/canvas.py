@@ -41,6 +41,7 @@ from PySide6.QtGui import (
     QFont,
     QFontMetrics,
     QGuiApplication,
+    QIcon,
     QImage,
     QKeySequence,
     QLinearGradient,
@@ -50,13 +51,22 @@ from PySide6.QtGui import (
     QPixmap,
     QShortcut,
 )
-from PySide6.QtWidgets import QFileDialog, QLineEdit, QWidget
+from PySide6.QtWidgets import (
+    QFileDialog,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QWidget,
+)
 
 import animations
 import annotations as ann
 import blur
 import geometry
 import hotkey
+import icons
 import mailer
 import ocr
 import panel_layout
@@ -97,7 +107,7 @@ _FADE_MS = animations._FADE_MS  # единый тайминг (animations.py)
 ) = range(10)
 
 # Инструменты разметки панели (подсветка активного на панели, клавиши)
-TOOLS = ("select", "arrow", "text", "blur", "marker", "hl", "frame", "ocr")
+TOOLS = ("select", "arrow", "text", "blur", "num", "marker", "hl", "spot", "frame", "ocr")
 
 # Курсор-стрелка над каждой ручкой (нумерация geometry: 0=TL.. 7=L);
 # используется и рамкой выделения, и краями пин-окна
@@ -145,7 +155,15 @@ class AnnotationCanvas(QWidget):
         self._screen = (0, 0, 1, 1)  # глобальный прямоугольник активной области (монитор/виртуальный стол)
         self._selection = None  # (x, y, w, h) в пикселях кадра или None
         self._drag_mode = _DRAG_NONE
-        self._drag_anchor = None  # точка нажатия / снапшоты для режима
+        self._drag_anchor = None
+        self._last_drag = None
+        self._shift_drag = False
+        self._original_arrow = None
+        self._preview = False
+        self._badge_rect = QRect()
+        self._sizes = {}
+        self._wheel_remainder = 0
+        self._wheel_target = None  # точка нажатия / снапшоты для режима
 
         # Аннотации
         self._objects = []  # размещённые аннотации (модель — annotations.py)
@@ -167,6 +185,7 @@ class AnnotationCanvas(QWidget):
         self._color_chip = ObjectColorButton(self)
         self._color_chip.clicked.connect(self._on_color_chip_clicked)
         self._color_chip.hide()
+        self._init_stepper()
         self._scale_percent = 100  # пресет масштаба сохраняемого файла
         # файл текущего захвата : путь помним с момента записи,
         # по нему работает кнопка «Открыть файл»; живёт до конца захвата
@@ -214,6 +233,7 @@ class AnnotationCanvas(QWidget):
         sc("4", lambda: self._set_tool("num"))
         sc("6", lambda: self._set_tool("marker"))
         sc("7", lambda: self._set_tool("hl"))
+        sc("Alt+7", lambda: self._set_tool("spot"))
         sc("8", lambda: self._set_tool("frame"))
         sc("5", lambda: self._set_tool("ocr"))
 
@@ -237,6 +257,8 @@ class AnnotationCanvas(QWidget):
         self._popups["settings"].autostart_toggled.connect(_apply_autostart)
         for popup in self._popups.values():
             popup.hide()
+        for name in ann.PARAMS:
+            self._panel.button(name).installEventFilter(self)
         for widget in (self._panel, *self._popups.values()):
             widget.installEventFilter(self)  # Esc по уровням при фокусе на кнопке
         self._update_open_file_button()  # до первого сохранения — приглушена
@@ -324,6 +346,7 @@ class AnnotationCanvas(QWidget):
         """
         super().update(*args)
         self._sync_color_chip()
+        self._sync_stepper()
 
     def _sync_color_chip(self):
         """Показать/спрятать кнопку цвета по текущему выбору.
@@ -335,6 +358,19 @@ class AnnotationCanvas(QWidget):
         chip = getattr(self, "_color_chip", None)
         if chip is None:
             return
+        obj = self._chosen()
+        if obj:
+            x, y, _, _ = ann.object_rect(obj)
+            top = self._to_view((x, y))[1] - self._chip_bounds()[1] - CHIP_GAP
+            # В узком зазоре над объектом сохраняем доступ сверху без наложения.
+            height = 30 if 30 <= top < 40 else 40
+            if chip.height() != height:
+                chip.setFixedHeight(height)
+                self._stepper.layout().setContentsMargins(4, 0 if height == 30 else 4,
+                                                         4, 0 if height == 30 else 4)
+                for btn in self._steps.values():
+                    btn.setFixedHeight(min(32, height))
+                self._stepper.setFixedHeight(height)
         place = self._chip_place()
         if place is None:
             if not chip.isHidden():
@@ -357,25 +393,224 @@ class AnnotationCanvas(QWidget):
         if self._selected is None or self._selected >= len(self._objects):
             return None
         obj = self._objects[self._selected]
-        if not ann.has_color(obj):
+        if self._preview or not ann.has_color(obj):
             return None
         x, y, w, h = ann.object_rect(obj)
         _, y0 = self._to_view((x, y))  # верх рамки: кнопка встаёт над ним
         x1, y1 = self._to_view((x + w, y + h))  # правый низ рамки
         bx, by, bw, bh = self._chip_bounds()
         size = self._color_chip.width()
-        cx = min(max(x1 - size, bx), bx + bw - size)
-        above = y0 - CHIP_GAP - size
+        cx = min(max(x1 - size - self._stepper.width() - 2, bx), bx + bw - size)
+        height = self._color_chip.height()
+        above = y0 - CHIP_GAP - height
         below = y1 + CHIP_GAP
-        if above >= by:
-            return cx, above
-        if below + size <= by + bh:
-            return cx, below
+        for py in (above, below):
+            if by <= py <= by + bh - height:
+                rect = QRect(cx, py, size + self._stepper.width(), height)
+                if self._panel and not self._panel.isHidden() and self._panel.geometry().intersects(rect):
+                    continue
+                return cx, py
         return None
 
     def _chip_bounds(self):
         """Область виджета, где живут плавающие контролы (x, y, w, h)."""
         return 0, 0, self.width(), self.height()
+
+    def _init_stepper(self):
+        self._stepper = QFrame(self)
+        self._stepper.setObjectName("stepper")
+        self._stepper.setStyleSheet(
+            f"#stepper {{ background:{theme.NAVY}; border-radius:9px; }}"
+            f"QPushButton {{ color:{theme.BG}; background:{theme.INK}; border-radius:6px; }}"
+            f"QPushButton:hover {{ background:{theme.ACCENT}; }}"
+            f"QPushButton:disabled {{ color:{theme.MUTED}; }}"
+            f"QLabel {{ color:{theme.BG}; font-size:12px; font-weight:600; }}")
+        row = QHBoxLayout(self._stepper)
+        row.setContentsMargins(4, 4, 4, 4)
+        row.setSpacing(2)
+        self._value_label = QLabel(self._stepper)
+        self._value_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._value_label.setFixedWidth(67)
+        self._steps = {}
+        for step, symbol, hint in (
+                (-1, "step_down", QCoreApplication.translate("canvas", "Уменьшить · колесо вниз")),
+                (1, "step_up", QCoreApplication.translate("canvas", "Увеличить · колесо вверх"))):
+            if step == 1:
+                row.addWidget(self._value_label)
+            button = QPushButton(self._stepper)
+            button.setIcon(QIcon(icons.pixmap(symbol, theme.PANEL, 20, self.devicePixelRatioF())))
+            button.setFixedSize(32, 32)
+            button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.setAccessibleName(hint)
+            button.setToolTip(hint)
+            button.clicked.connect(lambda checked=False, s=step: self._adjust_selected(s))
+            row.addWidget(button)
+            self._steps[step] = button
+            button.installEventFilter(self)
+        self._stepper.setFixedSize(row.sizeHint())
+        self._stepper.installEventFilter(self)
+        self._value_label.installEventFilter(self)
+        self._stepper.hide()
+        self._size_hint = QLabel(self)
+        self._size_hint.setStyleSheet(
+            f"background:{theme.NAVY};color:{theme.BG};border-radius:6px;padding:5px 9px;")
+        self._size_hint.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self._size_hint.hide()
+        self._hint_timer = QTimer(self)
+        self._hint_timer.setSingleShot(True)
+        self._hint_timer.timeout.connect(self._size_hint.hide)
+
+    def _chosen(self):
+        if self._selected is not None and 0 <= self._selected < len(self._objects):
+            return self._objects[self._selected]
+        return None
+
+    def _parameter(self, kind, obj=None):
+        key, default, *_ = ann.PARAMS[kind]
+        if obj is None:
+            return self._sizes.get(kind, default)
+        if kind == "blur" and key not in obj:
+            return blur.block_for(*obj["rect"][2:])
+        return obj.get(key, default)
+
+    def _apply_size(self, obj):
+        kind = obj["type"]
+        if kind not in self._sizes:
+            return
+        key = ann.PARAMS[kind][0]
+        obj[key] = self._sizes[kind]
+
+    def _restore_dim(self):
+        for obj in self._objects:
+            if obj["type"] == "spot":
+                self._sizes["spot"] = self._parameter("spot", obj)
+                return
+
+    @staticmethod
+    def _value_text(kind, value):
+        if value is None:
+            return QCoreApplication.translate("canvas", "Авто")
+        return f"{value:g}" + (" %" if kind in ("hl", "spot") else " px")
+
+    def _step_place(self, obj):
+        x, y, w, h = ann.object_rect(obj)
+        x0, y0 = self._to_view((x, y))
+        x1, y1 = self._to_view((x + w, y + h))
+        bx, by, bw, bh = self._chip_bounds()
+        sw, sh = self._stepper.width(), self._stepper.height()
+        if bw < sw or bh < sh:
+            return None
+        cx = min(max(x1 - sw, bx), bx + bw - sw)
+        chip = self._color_chip
+        if not chip.isHidden():
+            cx = min(chip.x() + chip.width() + 2, bx + bw - sw)
+        cy = min(max(y0, by), by + bh - sh)
+        candidates = [(cx, y0 - CHIP_GAP - sh), (cx, y1 + CHIP_GAP),
+                      (x1 + CHIP_GAP, cy), (x0 - CHIP_GAP - sw, cy)]
+        for px, py in candidates:
+            rect = QRect(px, py, sw, sh)
+            if not QRect(bx, by, bw, bh).contains(rect):
+                continue
+            if self._panel and not self._panel.isHidden() and self._panel.geometry().intersects(rect):
+                continue
+            if not chip.isHidden() and chip.geometry().intersects(rect):
+                continue
+            return px, py
+        return None
+
+    def _sync_stepper(self):
+        if not hasattr(self, "_stepper"):
+            return
+        obj = self._chosen()
+        place = self._step_place(obj) if obj and not self._preview else None
+        if place is None or obj["type"] not in ann.PARAMS:
+            self._stepper.hide()
+            return
+        kind = obj["type"]
+        value = self._parameter(kind, obj)
+        self._value_label.setText(self._value_text(kind, value))
+        _, _, step_size, _, _ = ann.PARAMS[kind]
+        for btn in self._steps.values():
+            btn.setToolTip(btn.accessibleName() + " · " + self._value_text(kind, step_size))
+        for step, button in self._steps.items():
+            button.setEnabled(ann.step_value(kind, value, step) != value)
+        self._stepper.move(*place)
+        self._stepper.show()
+        if not any(not popup.isHidden() for popup in self._popups.values()):
+            self._stepper.raise_()
+
+    def _adjust_selected(self, steps):
+        obj = self._chosen()
+        if obj is not None:
+            self._adjust(obj["type"], steps)
+
+    def _adjust(self, kind, steps):
+        if (kind not in ann.PARAMS or self._text_editor is not None or self._preview
+                or self._drag_mode != _DRAG_NONE or not self._selection):
+            return
+        obj = self._chosen()
+        if obj is not None and obj["type"] != kind:
+            obj = None
+        targets = [obj] if obj else []
+        if kind == "spot":
+            targets = [o for o in self._objects if o["type"] == kind]
+        key, default, *_ = ann.PARAMS[kind]
+        old = self._parameter(kind, obj)
+        value = ann.step_value(kind, old, steps)
+        if value == old and steps:
+            return
+        if value == default:
+            self._sizes.pop(kind, None)
+        else:
+            self._sizes[kind] = value
+        if targets and (old != value or not steps):
+            self._push_history()
+            for item in targets:
+                if value is None:
+                    item.pop(key, None)
+                else:
+                    item[key] = value
+                if kind == "text":
+                    self._measure_text(item)
+                if kind == "blur":
+                    self._blur_dirty = True
+        self.update()
+        if obj is not None and not self._stepper.isHidden():
+            self._size_hint.hide()
+            return
+        self._size_hint.setText(self._value_text(kind, value))
+        self._size_hint.adjustSize()
+        px, py = self._to_view(self._selection[:2])
+        self._size_hint.move(max(0, min(px + 10, self.width() - self._size_hint.width())),
+                             max(0, min(py + 10, self.height() - self._size_hint.height())))
+        self._size_hint.show()
+        self._size_hint.raise_()
+        self._hint_timer.start(1000)
+
+    def _wheel(self, event, kind):
+        if (kind not in ann.PARAMS or event.modifiers() or self._preview
+                or self._text_editor is not None or self._drag_mode != _DRAG_NONE):
+            return False
+        delta = event.angleDelta().y()
+        if not delta:
+            return False
+        target = (kind, self._selected)
+        if self._wheel_target != target or self._wheel_remainder * delta < 0:
+            self._wheel_remainder = 0
+        self._wheel_target = target
+        self._wheel_remainder += delta
+        steps = int(self._wheel_remainder / 120)
+        if steps:
+            self._wheel_remainder -= steps * 120
+            self._adjust(kind, steps)
+        event.accept()
+        return True
+
+    def wheelEvent(self, event):
+        obj = self._chosen()
+        if not self._wheel(event, obj["type"] if obj else self._tool):
+            super().wheelEvent(event)
 
     def _on_color_chip_clicked(self):
         """Клик по плавающей кнопке: тот же попап цвета, привязанный к ней."""
@@ -406,6 +641,13 @@ class AnnotationCanvas(QWidget):
 
     def mousePressEvent(self, event):
         if event.button() != Qt.MouseButton.LeftButton:
+            return
+        if self._preview:
+            return
+        self._last_drag = None
+        self._shift_drag = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+        if self._selection and self._badge_rect.contains(event.position().toPoint()):
+            self._toggle_popup("resize", self._badge_rect)
             return
         self._commit_text()  # клик по полотну фиксирует вводимый текст
         self._close_popups()  # клик по полотну — попапы закрываются
@@ -447,6 +689,7 @@ class AnnotationCanvas(QWidget):
             self._push_history()
             self._drag_mode = _DRAG_ANCHOR
             self._drag_anchor = (self._selected, anchor)
+            self._original_arrow = obj["pts"].copy()
             return True
         if ann.has_rect_corners(obj):
             corner = ann.hit_rect_corner(obj["rect"], pos, tol)
@@ -471,6 +714,8 @@ class AnnotationCanvas(QWidget):
         pos = self._to_frame(pos_view)
         idx = ann.topmost_at(self._objects, pos, self._tol(ann.ARROW_HIT_TOL))
         if idx is None:
+            return False
+        if self._objects[idx]["type"] == "spot" and self._tool not in (None, "select", "spot"):
             return False
         self._selected = idx
         self._drag_mode = _DRAG_OBJ
@@ -501,7 +746,7 @@ class AnnotationCanvas(QWidget):
         elif self._tool == "marker":
             self._drag_mode = _DRAG_MARKER
             self._drag_anchor = [pos]  # цепочка точек росчерка
-        elif self._tool in ("hl", "frame"):
+        elif self._tool in ("hl", "spot", "frame"):
             self._drag_mode = _DRAG_RECT
             self._drag_anchor = pos
         elif self._tool == "ocr":
@@ -521,9 +766,26 @@ class AnnotationCanvas(QWidget):
         if self._drag_mode == _DRAG_NONE:
             self._update_hover_cursor(pos)
             return
+        self._last_drag = pos
+        self._shift_drag = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
         if self._obj_drag_move(pos):
             return
         self._chrome_drag_move(pos)
+
+    def _shift_changed(self, pressed):
+        if self._last_drag is None or pressed == self._shift_drag:
+            return
+        if self._drag_mode in (_DRAG_ARROW, _DRAG_ANCHOR, _DRAG_RECT, _DRAG_BLUR, _DRAG_CORNER):
+            self._shift_drag = pressed
+            self._obj_drag_move(self._last_drag)
+
+    def _draw_rect(self, pos):
+        fw, fh = self._frame_size()
+        if self._shift_drag:
+            minimum = ann.MIN_RECT if self._drag_mode == _DRAG_BLUR else 0
+            return ann.square(self._drag_anchor, pos, (fw, fh), minimum=minimum)
+        rect = geometry.normalize_rect(self._drag_anchor, pos)
+        return geometry.clamp_to_screen(rect, (0, 0, fw, fh))
 
     def _obj_drag_move(self, pos_view):
         """Драги объектов аннотаций (общие); True — режим был объектный."""
@@ -548,22 +810,29 @@ class AnnotationCanvas(QWidget):
             fw, fh = self._frame_size()
             cx = min(max(pos[0], 0), fw)
             cy = min(max(pos[1], 0), fh)
-            self._objects[idx]["pts"][anchor] = (cx, cy)
+            points = self._objects[idx]["pts"]
+            if anchor == 2 and self._shift_drag:
+                tip = ann.snap_tip(points[0], pos, (fw, fh))
+                points[1:] = [self._mid(points[0], tip), tip]
+            else:
+                if anchor == 2 and self._original_arrow is not None:
+                    points[1] = self._original_arrow[1]
+                points[anchor] = (cx, cy)
             self.update()
         elif self._drag_mode == _DRAG_ARROW:
+            if self._shift_drag:
+                pos = ann.snap_tip(self._drag_anchor, pos, self._frame_size())
             self._draft = {
                 "type": "arrow",
                 "pts": [self._drag_anchor, self._mid(self._drag_anchor, pos), pos],
                 "color": self._ann_color,
-                "width": 3,
+                "width": self._sizes.get("arrow", 3),
             }
             self.update()
         elif self._drag_mode == _DRAG_BLUR:
-            rect = geometry.normalize_rect(self._drag_anchor, pos)
-            fw, fh = self._frame_size()
             self._draft = {
                 "type": "blur",
-                "rect": geometry.clamp_to_screen(rect, (0, 0, fw, fh)),
+                "rect": self._draw_rect(pos),
             }
             self.update()
         elif self._drag_mode == _DRAG_MARKER:
@@ -575,11 +844,9 @@ class AnnotationCanvas(QWidget):
                 pts.append(pos)
                 self.update()
         elif self._drag_mode == _DRAG_RECT:
-            rect = geometry.normalize_rect(self._drag_anchor, pos)
-            fw, fh = self._frame_size()
             self._draft = {
                 "type": self._tool,
-                "rect": geometry.clamp_to_screen(rect, (0, 0, fw, fh)),
+                "rect": self._draw_rect(pos),
                 "color": self._ann_color,  # читает рамка; подсветка игнорит
             }
             self.update()
@@ -600,6 +867,8 @@ class AnnotationCanvas(QWidget):
         if event.button() != Qt.MouseButton.LeftButton:
             return
         mode = self._drag_mode
+        self._last_drag = None
+        self._shift_drag = False
         self._drag_mode = _DRAG_NONE
         pos = (int(event.position().x()), int(event.position().y()))
         self._update_hover_cursor(pos)
@@ -694,7 +963,12 @@ class AnnotationCanvas(QWidget):
             return
         pos = self._to_frame((int(event.position().x()), int(event.position().y())))
         idx = ann.topmost_at(self._objects, pos, self._tol(ann.ARROW_HIT_TOL))
-        if idx is None or self._objects[idx]["type"] != "text":
+        if idx is None:
+            return
+        if self._objects[idx]["type"] != "text":
+            self._cancel_object_drag()
+            self._selected = idx
+            self._adjust(self._objects[idx]["type"], 0)
             return
         # даблклик пришёл после двух mousePress — гасим возможный драг
         self._drag_mode = _DRAG_NONE
@@ -757,6 +1031,7 @@ class AnnotationCanvas(QWidget):
         (разводка mousePressEvent: ручки → объект → хром → инструмент).
         """
         self._push_history()
+        self._apply_size(obj)
         self._objects.append(obj)
         self._selected = len(self._objects) - 1
         self.update()
@@ -779,8 +1054,12 @@ class AnnotationCanvas(QWidget):
         """Ресайз за ручку: прямоугольные объекты (hl/frame/блюр/текст) —
         любой из 4 углов, противоположный закреплён ; номер —
         уголок BR (радиус бейджа); маркер не ресайзится вовсе."""
-        if obj["type"] in ("blur", "hl", "frame"):
-            obj["rect"] = ann.resize_rect_corner(original["rect"], corner, pos)
+        if obj["type"] in ("blur", "hl", "spot", "frame"):
+            if self._shift_drag:
+                origin = ann.rect_corners(original["rect"])[(corner + 2) % 4]
+                obj["rect"] = ann.square(origin, pos, self._frame_size(), corner, ann.MIN_RECT)
+            else:
+                obj["rect"] = ann.resize_rect_corner(original["rect"], corner, pos)
             if obj["type"] == "blur" and self._drag_blur_idx is None:
                 self._blur_dirty = True
         elif obj["type"] == "text":
@@ -864,6 +1143,7 @@ class AnnotationCanvas(QWidget):
         if state is None:
             return  # пустой стек — клик по ↩ бездействует, как Ctrl+Z
         self._objects = state
+        self._restore_dim()
         self._selected = None
         self._blur_dirty = True
         self.update()
@@ -874,6 +1154,7 @@ class AnnotationCanvas(QWidget):
         if state is None:
             return
         self._objects = state
+        self._restore_dim()
         self._selected = None
         self._blur_dirty = True
         self.update()
@@ -903,7 +1184,7 @@ class AnnotationCanvas(QWidget):
             obj = self._objects[edit_index]
             size, color, text = obj["size"], obj["color"], obj["text"]
         else:
-            size, color, text = ann.TEXT_SIZE, self._ann_color, ""
+            size, color, text = self._sizes.get("text", ann.TEXT_SIZE), self._ann_color, ""
         editor = QLineEdit(self)
         editor.setPlaceholderText(
             QCoreApplication.translate("canvas", "Текст аннотации"))
@@ -972,7 +1253,7 @@ class AnnotationCanvas(QWidget):
             return  # пустая подпись не ставится
         obj = {
             "type": "text", "pos": pos, "text": text,
-            "color": self._ann_color, "size": ann.TEXT_SIZE,
+            "color": self._ann_color, "size": self._sizes.get("text", ann.TEXT_SIZE),
             "rect": (pos[0], pos[1], 1, 1),
         }
         self._measure_text(obj)
@@ -999,10 +1280,83 @@ class AnnotationCanvas(QWidget):
     # --- клавиатура ---
 
     def keyPressEvent(self, event):
-        if event.key() == Qt.Key.Key_Escape:
+        if self._preview:
+            return
+        if (event.key() == Qt.Key.Key_Space and not event.isAutoRepeat()
+                and self._selection and self._text_editor is None
+                and self._drag_mode == _DRAG_NONE and not self._preview
+                and not any(p.isVisible() for p in self._popups.values())):
+            self._preview = True
+            self._set_shortcuts_enabled(False)
+            self._preview_widgets = [w for w in self.findChildren(
+                QWidget, options=Qt.FindChildOption.FindDirectChildrenOnly) if not w.isHidden()]
+            for widget in self._preview_widgets:
+                widget.hide()
+            self.update()
+        elif event.key() == Qt.Key.Key_Shift:
+            self._shift_changed(True)
+        elif event.key() == Qt.Key.Key_Escape:
             self._escape()
 
+    def keyReleaseEvent(self, event):
+        if event.key() == Qt.Key.Key_Shift:
+            self._shift_changed(False)
+        elif event.key() == Qt.Key.Key_Space and not event.isAutoRepeat():
+            self._end_preview()
+        else:
+            super().keyReleaseEvent(event)
+
+    def _end_preview(self):
+        if not self._preview:
+            return
+        self._preview = False
+        self._set_shortcuts_enabled(True)
+        for widget in self._preview_widgets:
+            if widget not in (self._size_hint, getattr(self, "_pin_bubble", None)):
+                widget.show()
+        self._preview_widgets = []
+        self.update()
+
+    def event(self, event):
+        if (event.type() in (QEvent.Type.WindowDeactivate, QEvent.Type.Hide)
+                and getattr(self, "_preview", False)):
+            self._end_preview()
+        return super().event(event)
+
+    def _paint_preview(self, painter):
+        # Тот же экспорт, без записи в файл или буфер.
+        pm = self._render_final()
+        size = pm.deviceIndependentSize()
+        area = self.rect().adjusted(6, 6, -6, -6)
+        ratio = min(1.0, area.width() / size.width(), area.height() / size.height())
+        painter.fillRect(self.rect(), QColor(theme.NAVY))
+        target = QRectF(0, 0, size.width() * ratio, size.height() * ratio)
+        target.moveCenter(QRectF(area).center())
+        painter.drawPixmap(target, pm, QRectF(pm.rect()))
+
     def eventFilter(self, obj, event):
+        if event.type() in (QEvent.Type.Wheel, QEvent.Type.MouseButtonDblClick):
+            kind = getattr(obj, "_name", None)
+            if obj in (self._stepper, self._value_label, *self._steps.values()):
+                selected = self._chosen()
+                kind = selected["type"] if selected else None
+                if event.type() == QEvent.Type.MouseButtonDblClick:
+                    if obj is self._value_label and kind and kind != "text":
+                        self._adjust(kind, 0)
+                        return True
+                    return False
+            if kind in ann.PARAMS:
+                if event.type() == QEvent.Type.Wheel:
+                    return self._wheel(event, kind)
+                if event.button() == Qt.MouseButton.LeftButton:
+                    self._selected = getattr(self, "_before_tool_click", self._selected)
+                    if self._chosen() is None or self._chosen()["type"] != kind:
+                        self._selected = None
+                    self._adjust(kind, 0)
+                    return True
+        elif event.type() == QEvent.Type.MouseButtonPress:
+            if getattr(obj, "_name", None) in ann.PARAMS:
+                self._before_tool_click = self._selected
         # Esc по уровням, даже когда фокус на кнопке панели/попапа/поле ввода
         if event.type() == QEvent.Type.KeyPress and event.key() == Qt.Key.Key_Escape:
             self._escape()
@@ -1026,7 +1380,7 @@ class AnnotationCanvas(QWidget):
 
     # --- панель инструментов и попапы ---
 
-    def _toggle_popup(self, name):
+    def _toggle_popup(self, name, anchor=None):
         """Открыть/закрыть попап у кнопки; другие попапы закрываются."""
         target = self._popups[name]
         for key, popup in self._popups.items():
@@ -1045,11 +1399,25 @@ class AnnotationCanvas(QWidget):
             target.set_autostart(settings.autostart_enabled())
             target.set_window_snap(settings.window_snap_enabled())
         btn = self._panel.button(name)
-        top_left = btn.mapTo(self, QPoint(0, 0))
+        if name == "resize" and self._selection:
+            r = self._physical_rect(QRect(*self._selection))
+            target.set_dimensions(r.width(), r.height())
+        if anchor is None:
+            anchor = QRect(btn.mapTo(self, QPoint(0, 0)), btn.size())
+        # Текст сочетаний и размеров обновляется уже после создания попапа.
+        # Пересчитать вложенные строки до привязки окна к краю экрана.
+        target.ensurePolished()
+        layout = target.layout()
+        for index in range(layout.count()):
+            child = layout.itemAt(index).layout()
+            if child is not None:
+                child.invalidate()
+        layout.invalidate()
+        layout.activate()
         target.adjustSize()
         bounds = (0, 0, self.width(), self.height())
         pos = panel_layout.popup_place(
-            (top_left.x(), top_left.y(), btn.width(), btn.height()),
+            anchor.getRect(),
             (target.width(), target.height()),
             bounds,
         )
@@ -1077,8 +1445,7 @@ class AnnotationCanvas(QWidget):
         # любое другое действие панели скрывает открытые меню (баг-репорт
         # 16.10: попап масштаба оставался поверх диалога сохранения)
         self._close_popups()
-        if name in ("select", "arrow", "text", "blur", "num",
-                    "marker", "hl", "frame", "ocr"):
+        if name in TOOLS:
             self._set_tool(name)
         elif name == "undo":
             self._undo()
@@ -1490,7 +1857,7 @@ class AnnotationCanvas(QWidget):
         отдельным превью — так drag не фризит UI (баг 5 dogfooding).
         """
         rects = [
-            o["rect"] for i, o in enumerate(self._objects)
+            o for i, o in enumerate(self._objects)
             if o["type"] == "blur" and i != self._drag_blur_idx
         ]
         if not rects:
@@ -1498,15 +1865,47 @@ class AnnotationCanvas(QWidget):
         if self._blur_dirty or self._mosaicked is None:
             img = self._snapshot.toImage().convertToFormat(QImage.Format.Format_RGB32)
             img.setDevicePixelRatio(self._snapshot.devicePixelRatio())
-            for rect in rects:
+            for obj in rects:
+                rect = obj["rect"]
                 physical = self._physical_rect(rect)
                 physical_tuple = (physical.x(), physical.y(), physical.width(), physical.height())
-                blur.mosaic_image(img, physical_tuple, blur.block_for(rect[2], rect[3]))
+                blur.mosaic_image(img, physical_tuple, self._parameter("blur", obj))
             self._mosaicked = img
             self._blur_dirty = False
         return self._mosaicked
 
     # --- отрисовка аннотаций (вызывается из paintEvent подкласса) ---
+
+    def _paint_spots(self, painter, ox, oy, export):
+        regions = [o["rect"] for o in self._objects if o["type"] == "spot"]
+        if not export and self._draft and self._draft["type"] == "spot":
+            regions.append(self._draft["rect"])
+        if not regions or not self._selection:
+            return
+        x, y, w, h = self._selection
+        dim = self._sizes.get("spot", 50)
+        if not dim or w < 1 or h < 1:
+            return
+        # Единая маска. Сначала все внешние контуры, затем все внутренние.
+        # Замена альфы вместо её сложения сохраняет свет на пересечениях.
+        mask = QImage(w, h, QImage.Format.Format_ARGB32_Premultiplied)
+        tint = QColor(theme.NAVY)
+        tint.setAlpha(round(255 * dim / 100))
+        mask.fill(tint)
+        mp = QPainter(mask)
+        mp.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
+        mp.setPen(Qt.PenStyle.NoPen)
+        for radius in range(12, -1, -1):
+            t = radius / 13
+            tint.setAlpha(round(255 * dim / 100 * t * t * (3 - 2 * t)))
+            mp.setBrush(tint)
+            for left, top, width, height in regions:
+                rect = QRectF(left - x, top - y, width, height)
+                if not rect.isEmpty():
+                    mp.drawRoundedRect(rect.adjusted(-radius, -radius, radius, radius),
+                                       radius, radius)
+        mp.end()
+        painter.drawImage(QPoint(x + ox, y + oy), mask)
 
     def _paint_objects(self, painter, offset=(0, 0), export=False):
         """Аннотации поверх кадра; блюр рисуется отдельно (кэш мозаики).
@@ -1516,6 +1915,7 @@ class AnnotationCanvas(QWidget):
         export=True — без подсветки выбранного (в файл не уходит).
         """
         ox, oy = offset
+        self._paint_spots(painter, ox, oy, export)
         for i, obj in enumerate(self._objects):
             kind = obj["type"]
             if kind == "arrow":
@@ -1630,7 +2030,8 @@ class AnnotationCanvas(QWidget):
         if len(pts) < 2:
             return
         polyline = [QPointF(*p) for p in pts]
-        r = ann.MARKER_DOT_RADIUS
+        width = obj.get("width", ann.MARKER_WIDTH)
+        r = width / 2
 
         def stroke(pen, dot_radius):
             painter.setPen(pen)
@@ -1641,10 +2042,10 @@ class AnnotationCanvas(QWidget):
             for px, py in pts:
                 painter.drawEllipse(QPointF(px, py), dot_radius, dot_radius)
 
-        outline = self._outline_pen(obj["color"], ann.MARKER_WIDTH + 3)
+        outline = self._outline_pen(obj["color"], width + 3)
         if outline is not None:
             stroke(outline, r + 1.5)
-        pen = QPen(QColor(obj["color"]), ann.MARKER_WIDTH)
+        pen = QPen(QColor(obj["color"]), width)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
         stroke(pen, r)
@@ -1653,6 +2054,8 @@ class AnnotationCanvas(QWidget):
         """Выделение области (спека v0.2): жёлтая полупрозрачная заливка
         + внутренняя обводка 1,5 px; цвет фиксированный, не аннотаций."""
         fill = QColor(*ann.HL_FILL)
+        if "transparency" in obj:
+            fill.setAlpha(round(255 * (100 - obj["transparency"]) / 100))
         border = QColor(*ann.HL_BORDER)
         rect = QRect(*obj["rect"]).translated(ox, oy)
         painter.setPen(Qt.PenStyle.NoPen)
@@ -1668,11 +2071,12 @@ class AnnotationCanvas(QWidget):
         """Рамка (спека v0.2): обводка 3 px цвета аннотаций, без заливки."""
         rect = QRect(*obj["rect"]).translated(ox, oy)
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        outline = self._outline_pen(obj["color"], ann.FRAME_BORDER_W + 3)
+        width = obj.get("width", ann.FRAME_BORDER_W)
+        outline = self._outline_pen(obj["color"], width + 3)
         if outline is not None:
             painter.setPen(outline)
             painter.drawRoundedRect(rect, ann.FRAME_RADIUS, ann.FRAME_RADIUS)
-        pen = QPen(QColor(obj["color"]), ann.FRAME_BORDER_W)
+        pen = QPen(QColor(obj["color"]), width)
         painter.setPen(pen)
         painter.drawRoundedRect(rect, ann.FRAME_RADIUS, ann.FRAME_RADIUS)
 
@@ -1700,6 +2104,9 @@ class AnnotationCanvas(QWidget):
         блюр — рамка-превью, выделение/рамка — своим стилем, OCR — пунктиром
         выделения (объекта не будет: регион уходит в распознавание)."""
         kind = self._draft["type"]
+        self._apply_size(self._draft)
+        if kind == "spot":
+            return
         if kind == "arrow":
             self._paint_arrow(painter, self._draft)
         elif kind == "marker":
@@ -1719,6 +2126,7 @@ class AnnotationCanvas(QWidget):
         if self._drag_mode == _DRAG_MARKER and self._drag_anchor:
             self._paint_marker(painter, {
                 "type": "marker", "pts": self._drag_anchor,
+                "width": self._sizes.get("marker", ann.MARKER_WIDTH),
                 "color": self._ann_color,
             })
         if self._draft is not None:

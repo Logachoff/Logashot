@@ -59,6 +59,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+import annotations as ann
 import geometry
 import icons
 import perf
@@ -316,7 +317,7 @@ class _FrameLayer(QWidget):
 
 
 class PinWindow(AnnotationCanvas):
-    """Закреплённое окно с полным кадром и панелью в два ряда."""
+    """Закреплённое окно с полным кадром и адаптивной панелью."""
 
     def __init__(self, overlay):
         super().__init__()
@@ -326,6 +327,7 @@ class PinWindow(AnnotationCanvas):
         self._snapshot_origin = overlay._snapshot_origin
         self._screen = overlay._screen
         self._selection = overlay._selection
+        self._sizes = getattr(overlay, "_sizes", {}).copy()
         self._objects = overlay._objects
         self._history = overlay._history
         self._scale_percent = overlay._scale_percent
@@ -360,7 +362,7 @@ class PinWindow(AnnotationCanvas):
         self._wire_popups()
         # геометрия вьюпорта — до первых update: по ним считается позиция
         # плавающей кнопки цвета, которая синхронизируется на update
-        self._header_h = 0  # высота шапки (титул + панель + поля), в open
+        self._header_h = 0  # высота панели с полями, в open
         self._zoom = 1.0
         self._offset = (0.0, 0.0)  # левый верх вьюпорта в масштаб. px кадра
         self._maximized = False  # развёрнуто на весь экран (кнопка ▢ шапки)
@@ -401,21 +403,17 @@ class PinWindow(AnnotationCanvas):
     def open(self):
         """Разместить окно на экране под курсором и показать с fade."""
         perf.mark("pin_open_begin")
-        self._panel.adjustSize()
-        # шапка = титул (− ▢ ✕) + панель в один ряд + поля
-        self._header_h = _TITLE_H + 2 + self._panel.height() + _HEADER_MARGIN
         cursor = QCursor.pos()
         screen = QGuiApplication.screenAt(cursor) or QGuiApplication.primaryScreen()
         sg = screen.availableGeometry()
+        self._fit_header(sg.width())
         fw, fh = self._frame_size()
         avail = (int(sg.width() * viewport.MAX_FILL),
                  int(sg.height() * viewport.MAX_FILL) - self._header_h)
         vw, vh, self._zoom, self._offset = viewport.initial_view(
             self._selection, (fw, fh), avail)
         # минимум окна: вся панель должна помещаться (не обрезать)
-        min_w = max(_MIN_W, self._panel.width() + _HEADER_MARGIN * 2)
-        min_h = max(_MIN_H, self._header_h + 40)
-        self.setMinimumSize(min_w, min_h)
+        min_w, min_h = self.minimumWidth(), self.minimumHeight()
         w = max(vw, min_w)
         h = max(vh + self._header_h, min_h)
         x = sg.x() + (sg.width() - w) // 2
@@ -429,11 +427,29 @@ class PinWindow(AnnotationCanvas):
         self._update_scrollbars()
         self.setWindowOpacity(0.0)
         self.show()
+        self.windowHandle().screenChanged.connect(self._screen_changed)
         self._fade.stop()
         self._fade.setStartValue(0.0)
         self._fade.setEndValue(1.0)
         self._fade.start()
         perf.mark("pin_open_end")
+
+    def _screen_changed(self, screen):
+        if screen is None:
+            return
+        area = screen.availableGeometry()
+        self._app_resize = True
+        try:
+            self._fit_header(area.width())
+            if not self._maximized and self._stable_size is not None:
+                size = self._stable_size.boundedTo(area.size()).expandedTo(self.minimumSize())
+                self.resize(size)
+                self._stable_size = self.size()
+        finally:
+            self._app_resize = False
+        self._place_header()
+        self._update_scrollbars()
+        self.update()
 
     def _view_size(self):
         """Размер вьюпорта (окно минус шапка и видимые полосы прокрутки)."""
@@ -507,6 +523,12 @@ class PinWindow(AnnotationCanvas):
         """Размер кадра в масштабированных пикселях."""
         fw, fh = self._frame_size()
         return fw * self._zoom, fh * self._zoom
+
+    def _fit_header(self, width):
+        self._panel.fit_width(width - 2 * _HEADER_MARGIN, titlebar_close=True)
+        self._header_h = _TITLE_H + 2 + self._panel.height() + _HEADER_MARGIN
+        self.setMinimumSize(max(_MIN_W, self._panel.width() + 2 * _HEADER_MARGIN),
+                            max(_MIN_H, self._header_h + 40))
 
     def _place_header(self):
         """Шапка: титул во всю ширину сверху, панель под ним по центру."""
@@ -648,6 +670,13 @@ class PinWindow(AnnotationCanvas):
     def wheelEvent(self, event):
         """Прокрутка вьюпорта колесом (при зуме 100% и маленьком окне);
         Shift — горизонтальная."""
+        if self._preview:
+            return
+        obj = self._chosen()
+        if obj:
+            pos = self._to_frame(event.position().toPoint().toTuple())
+            if ann.hit_object(obj, pos, self._tol(6)) and self._wheel(event, obj["type"]):
+                return
         self._commit_text()
         steps = -event.angleDelta().y() / 120
         dx, dy = 0.0, steps * _WHEEL_STEP
@@ -768,6 +797,8 @@ class PinWindow(AnnotationCanvas):
         return None
 
     def mousePressEvent(self, event):
+        if self._preview:
+            return
         # края окна и шапка перехватывают нажатие раньше аннотаций
         if event.button() == Qt.MouseButton.LeftButton:
             pos = (int(event.position().x()), int(event.position().y()))
@@ -864,6 +895,10 @@ class PinWindow(AnnotationCanvas):
 
     def paintEvent(self, event):
         painter = QPainter(self)
+        if self._preview:
+            self._paint_preview(painter)
+            painter.end()
+            return
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         # фон окна — скруглённый на ВСЕХ 4 углах; всё содержимое клампится
         # этим контуром, иначе кадр закроет скругления
@@ -944,6 +979,7 @@ class PinWindow(AnnotationCanvas):
                                                   self.height() - bh - 4))
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(theme.NAVY))
+        self._badge_rect = QRect(bx, by, bw, bh)
         painter.drawRoundedRect(bx, by, bw, bh, 3, 3)
         painter.setPen(QColor(theme.BG))
         painter.drawText(bx + pad, by + pad + metrics.ascent() - 1, text)
