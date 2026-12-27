@@ -1,6 +1,6 @@
 # LogaShot — скриншоты для Windows
 
-[![Скачивания LogaShot за все версии](https://img.shields.io/github/downloads/Logachoff/Logashot/total)](https://github.com/Logachoff/Logashot/releases)
+[![Скачивания LogaShot за все версии](https://img.shields.io/github/downloads/Logachoff/Logashot/total)](https://github.com/Logachoff/Logashot/releases) [![Звёзды на GitHub](https://img.shields.io/github/stars/Logachoff/Logashot?style=flat)](https://github.com/Logachoff/Logashot/stargazers) [![Последняя версия](https://img.shields.io/github/v/release/Logachoff/Logashot)](https://github.com/Logachoff/Logashot/releases/latest) [![Лицензия MIT](https://img.shields.io/github/license/Logachoff/Logashot)](https://github.com/Logachoff/Logashot/blob/main/LICENSE)
 
 **«Куда нажать?» Ответьте одним скриншотом.** Обведите нужное место, поставьте номера шагов и покажите стрелкой, что делать дальше. Нажмите `Ctrl+C` и вставьте готовую инструкцию в чат.
 
