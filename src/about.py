@@ -21,7 +21,6 @@ from PySide6.QtGui import (
     QCursor,
     QDesktopServices,
     QGuiApplication,
-    QIcon,
     QPainter,
     QPen,
 )
@@ -38,6 +37,8 @@ import settings
 import theme
 import updates
 import version
+from panel import TitleButton
+from toast import ActionLink
 
 SITE_URL = "https://logachoff.ru/"  # подтверждён 27.10
 LICENSE_URL = "https://github.com/Logachoff/Logashot/blob/main/LICENSE"
@@ -99,7 +100,7 @@ _FLAT_BUTTON = (
     "QPushButton {{ border: none; background: transparent; color: {color};"
     " font-size: {size}px; padding: 6px 8px; }}"
     "QPushButton:hover {{ background: rgba(255, 255, 255, 18);"
-    " border-radius: 6px; }}"
+    " border-radius: 6px; text-decoration: underline; }}"
     "QPushButton:disabled {{ color: {muted}; }}"
 )
 
@@ -129,18 +130,8 @@ class AboutDialog(QWidget):
         top = QHBoxLayout()
         top.setContentsMargins(0, 0, 0, 0)
         top.addStretch(1)
-        self.close_button = QPushButton(self)
-        # крестик — своя SVG-иконка (без хардкода цвета), 14 px как у шапки
-        self.close_button.setIcon(
-            QIcon(icons.pixmap("cancel", theme.GRAY, 14,
-                               self.devicePixelRatioF())))
-        self.close_button.setFixedSize(24, 24)
-        self.close_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.close_button.setToolTip(QCoreApplication.translate("about", "Закрыть"))
-        self.close_button.setStyleSheet(
-            "QPushButton { border: none; background: transparent;"
-            " border-radius: 6px; }"
-            "QPushButton:hover { background: rgba(255, 255, 255, 18); }")
+        self.close_button = TitleButton(
+            "cancel", QCoreApplication.translate("about", "Закрыть"), self, danger=True)
         self.close_button.clicked.connect(self.close)
         top.addWidget(self.close_button)
         layout.addLayout(top)
@@ -170,17 +161,11 @@ class AboutDialog(QWidget):
             "about", "Автор: {author}").format(author=AUTHOR), self)
         author.setAlignment(Qt.AlignmentFlag.AlignCenter)
         author.setStyleSheet(
-            f"color: {theme.MUTED}; font-size: 12px; padding-top: 14px;")
+            f"color: {theme.LINE}; font-size: 12px; padding-top: 14px;")
         layout.addWidget(author)
 
-        self.link = QLabel(
-            f'<a href="{SITE_URL}" style="color: {theme.ACCENT};'
-            f' text-decoration: none;">logachoff.ru</a>', self)
+        self.link = ActionLink(SITE_URL, "logachoff.ru", self)
         self.link.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.link.setTextFormat(Qt.TextFormat.RichText)
-        self.link.setTextInteractionFlags(
-            Qt.TextInteractionFlag.LinksAccessibleByMouse)
-        self.link.setCursor(Qt.CursorShape.PointingHandCursor)
         self.link.setStyleSheet("font-size: 13px; padding-top: 6px;")
         self.link.linkActivated.connect(self._open_site)
         layout.addWidget(self.link)
@@ -193,18 +178,12 @@ class AboutDialog(QWidget):
         license_row.addStretch(1)
         self.license_label = QLabel(open_source_text(), self)
         self.license_label.setStyleSheet(
-            f"color: {theme.MUTED}; font-size: 12px;")
+            f"color: {theme.LINE}; font-size: 12px;")
         license_row.addWidget(self.license_label)
         separator = QLabel("·", self)
-        separator.setStyleSheet(f"color: {theme.MUTED}; font-size: 12px;")
+        separator.setStyleSheet(f"color: {theme.LINE}; font-size: 12px;")
         license_row.addWidget(separator)
-        self.license_link = QLabel(
-            f'<a href="{LICENSE_URL}" style="color: {theme.ACCENT};'
-            f' text-decoration: none;">{license_text()}</a>', self)
-        self.license_link.setTextFormat(Qt.TextFormat.RichText)
-        self.license_link.setTextInteractionFlags(
-            Qt.TextInteractionFlag.LinksAccessibleByMouse)
-        self.license_link.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.license_link = ActionLink(LICENSE_URL, license_text(), self)
         self.license_link.setToolTip(license_hint())
         self.license_link.setStyleSheet("font-size: 12px;")
         self.license_link.linkActivated.connect(self._open_license)
@@ -215,7 +194,7 @@ class AboutDialog(QWidget):
         self.check_button = QPushButton(check_text(), self)
         self.check_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.check_button.setStyleSheet(_FLAT_BUTTON.format(
-            color=theme.ACCENT, size=13, muted=theme.MUTED))
+            color=theme.LINK, size=13, muted=theme.MUTED))
         self.check_button.clicked.connect(self._check_updates)
         layout.addWidget(self.check_button)
 
@@ -234,7 +213,7 @@ class AboutDialog(QWidget):
         self.download_button = QPushButton(download_text(), self.result_row)
         self.download_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.download_button.setStyleSheet(_FLAT_BUTTON.format(
-            color=theme.ACCENT, size=12, muted=theme.MUTED))
+            color=theme.LINK, size=12, muted=theme.MUTED))
         self.download_button.clicked.connect(self._open_download)
         self.download_button.hide()
         column.addWidget(self.download_button,
@@ -318,13 +297,6 @@ class AboutDialog(QWidget):
         painter.setBrush(QColor(theme.NAVY))
         painter.drawRoundedRect(rect, self._RADIUS, self._RADIUS)
         painter.end()
-
-
-def QIcon_from_theme(dpr):
-    """Крестик шапки: своя SVG-иконка на тёмном фоне (без хардкода цвета)."""
-    from PySide6.QtGui import QIcon
-
-    return QIcon(icons.pixmap("cancel", theme.GRAY, 14, dpr))
 
 
 _dialog = None  # один диалог на процесс (как окно настроек)

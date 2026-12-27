@@ -11,6 +11,17 @@ from PySide6.QtSvg import QSvgRenderer
 
 # Контурные иконки: viewBox 0 0 24 24, stroke 1.8, скруглённые концы линий
 _STROKE = {
+    "chevron": '<path d="M9 5l7 7-7 7"/>',
+    "clipboard": '<rect x="8" y="2" width="8" height="6" rx="2"/>'
+                 '<path d="M8 5H5a1 1 0 0 0-1 1v15h16V6a1 1 0 0 0-1-1h-3"/>',
+    "capture": '<path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/>'
+               '<rect x="7" y="8" width="10" height="8" rx="1"/>',
+    "screens": '<rect x="2" y="4" width="14" height="11" rx="1.5"/>'
+               '<path d="M8 15v4m-4 0h8M18 8h3v11h-5"/>',
+    "updates": '<path d="M20 5v5h-5m-11 9v-5h5m-5-5a8.3 8.3 0 0 1 15.5-.8L20 10'
+               'M4 14l.5 1.8A8.3 8.3 0 0 0 20 15"/>',
+    "about": '<circle cx="12" cy="12" r="9"/><path d="M12 16v-5h-1m1-3v.2"/>',
+    "quit": '<path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5m-1-8h12m-5-5 5 5-5 5"/>',
     "step_down": '<path d="M5 9l7 7 7-7"/>',
     "step_up": '<path d="M5 15l7-7 7 7"/>',
     "spot": '<circle cx="12" cy="12" r="5"/>'
@@ -73,8 +84,6 @@ _FILL = {
             '<rect x="9.5" y="9.5" width="5" height="5" rx="1"/>'
             '<rect x="3.5" y="15.5" width="5" height="5" rx="1"/>'
             '<rect x="15.5" y="15.5" width="5" height="5" rx="1"/>',
-    # цвет аннотаций — точка текущего цвета (заливка = сам цвет)
-    "color": '<circle cx="12" cy="12" r="7"/>',
 }
 
 # Монограмма L (бренд-пакет 15.10, viewBox синхронизирован с бренд-файлом)

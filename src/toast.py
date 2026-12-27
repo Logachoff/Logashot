@@ -5,10 +5,11 @@ inline-действием («Открыть папку»).
 тост «готово» уже после выхода из режима захвата). Позицию считает
 panel_layout.toast_place — тост никогда не накрывает панель. Сам появляется
 и гаснет с микроанимацией 180 мс ease-out (150–250 мс).
-Тексты — по гайду тона (внутренняя документация).
 `show_launch` — тот же тост, но привязанный к иконке трея, а не к панели
 («LogaShot запущен» на каждом старте).
 """
+
+from html import escape
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPen
@@ -20,6 +21,32 @@ import theme
 
 _SHOW_MS = 2600  # сколько тост висит на экране
 _CORNER_ANCHOR = 32  # псевдо-иконка трея у угла экрана, если геометрии нет, px
+
+
+class ActionLink(QLabel):
+    """Текстовая ссылка на тёмном фоне в окне и уведомлениях."""
+
+    def __init__(self, url, title, parent):
+        super().__init__(parent)
+        self._url = escape(url, quote=True)
+        self._title = escape(title)
+        self.setTextFormat(Qt.TextFormat.RichText)
+        self.setTextInteractionFlags(Qt.TextInteractionFlag.LinksAccessibleByMouse)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._render_link(False)
+
+    def _render_link(self, hover):
+        decoration = "underline" if hover else "none"
+        self.setText(f'<a href="{self._url}" style="color: {theme.LINK};'
+                     f' text-decoration: {decoration};">{self._title}</a>')
+
+    def enterEvent(self, event):
+        super().enterEvent(event)
+        self._render_link(True)
+
+    def leaveEvent(self, event):
+        super().leaveEvent(event)
+        self._render_link(False)
 
 
 class Toast(QFrame):
@@ -47,12 +74,7 @@ class Toast(QFrame):
         layout.setSpacing(8)
         layout.addWidget(QLabel(text, self))
         if action_text is not None:
-            link = QLabel(
-                f'<a href="act" style="color: {theme.ACCENT}; text-decoration: none;">'
-                f"{action_text}</a>",
-                self,
-            )
-            link.setCursor(Qt.CursorShape.PointingHandCursor)
+            link = ActionLink("act", action_text, self)
             link.linkActivated.connect(self._on_action)
             layout.addWidget(link)
 

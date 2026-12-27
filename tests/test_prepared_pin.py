@@ -114,7 +114,7 @@ def test_cancelled_prepared_pin_is_closed_and_b_opens(
     fake_hotkey = FakeHotkey()
     monkeypatch.setattr(main.hotkey_mod, "get_listener", lambda: fake_hotkey)
     monkeypatch.setattr(main, "TrayIcon", FakeTray)
-    monkeypatch.setattr(main, "show_first_run", lambda: None)
+    monkeypatch.setattr(main, "show_first_run", lambda tray_icon: None)
     monkeypatch.setattr(main, "_announce_startup", lambda *args: None)
     monkeypatch.setattr(main, "_tray_status", lambda tray: (1, "ok"))
     monkeypatch.setattr(main, "_log_startup", lambda *args: None)

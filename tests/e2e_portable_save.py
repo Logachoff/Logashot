@@ -214,7 +214,8 @@ def main(argv=None):
         return 0
 
     exe = root / "app" / "LogaShot.exe"
-    process = subprocess.Popen([str(exe)], cwd=exe.parent, env=_child_environment(root))
+    process = subprocess.Popen([str(exe), "--background"], cwd=exe.parent,
+                               env=_child_environment(root))
     try:
         time.sleep(3.0)
         _exercise(root)

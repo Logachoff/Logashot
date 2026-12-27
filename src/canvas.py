@@ -33,8 +33,10 @@ from PySide6.QtCore import (
     QPointF,
     QRect,
     QRectF,
+    QSize,
     Qt,
     QTimer,
+    QVariantAnimation,
 )
 from PySide6.QtGui import (
     QColor,
@@ -54,7 +56,6 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QFileDialog,
     QFrame,
-    QHBoxLayout,
     QLabel,
     QLineEdit,
     QPushButton,
@@ -301,6 +302,13 @@ class AnnotationCanvas(QWidget):
         return QRect(round(rect.x() * dpr), round(rect.y() * dpr),
                      round(rect.width() * dpr), round(rect.height() * dpr))
 
+    def _selection_pixel_size(self):
+        return self._physical_rect(self._selection).size()
+
+    def _size_badge_text(self):
+        size = self._selection_pixel_size()
+        return f"{size.width()} × {size.height()}"
+
     # Хуки, которые подкласс обязан наполнить поведением
     def _press_chrome(self, pos_view):
         return False
@@ -346,70 +354,59 @@ class AnnotationCanvas(QWidget):
         """
         super().update(*args)
         self._sync_color_chip()
-        self._sync_stepper()
 
     def _sync_color_chip(self):
-        """Показать/спрятать кнопку цвета по текущему выбору.
-
-        Условия : только цветные инструменты, всегда снаружи bbox,
-        скрытие — лишь при реальном дефиците места вокруг объекта, гаснет
-        вместе с ручками (снятие выбора).
-        """
-        chip = getattr(self, "_color_chip", None)
-        if chip is None:
+        """Синхронно размещаем точку и выдвижную часть, включая прокрутку пина."""
+        if not hasattr(self, "_fold"):
             return
         obj = self._chosen()
-        if obj:
-            x, y, _, _ = ann.object_rect(obj)
-            top = self._to_view((x, y))[1] - self._chip_bounds()[1] - CHIP_GAP
-            # В узком зазоре над объектом сохраняем доступ сверху без наложения.
-            height = 30 if 30 <= top < 40 else 40
-            if chip.height() != height:
-                chip.setFixedHeight(height)
-                self._stepper.layout().setContentsMargins(4, 0 if height == 30 else 4,
-                                                         4, 0 if height == 30 else 4)
-                for btn in self._steps.values():
-                    btn.setFixedHeight(min(32, height))
-                self._stepper.setFixedHeight(height)
+        if "color" in self._popups:
+            self._sync_color()
+        chip = self._color_chip
         place = self._chip_place()
-        if place is None:
-            if not chip.isHidden():
-                chip.hide()
-            return
-        chip.set_color(self._objects[self._selected]["color"])
-        chip.move(*place)
-        if chip.isHidden():
+        owner = obj if place else None
+        if self._fold_owner is not owner:
+            if self._fold_owner is not None and "color" in self._popups:
+                self._popups["color"].hide()
+            self._fold_timer.stop()
+            self._fold.stop()
+            self._fold_owner = owner
+            self._size_hint.hide()
+            self._layout_stepper(joined=owner is not None)
+        if place:
+            chip.set_color(obj["color"])
+            chip.move(*place)
             chip.show()
-        chip.raise_()  # выше слоёв окна (окантовка пин-окна, полосы)
+            if not any(not p.isHidden() for p in self._popups.values()):
+                chip.raise_()
+        else:
+            chip.hide()
+        self._sync_stepper()
 
     def _chip_place(self):
-        """Позиция кнопки цвета в координатах виджета или None (дефицит места).
+        """Резервируем раскрытую ширину сразу. Точка при наведении неподвижна."""
+        obj = self._chosen()
+        if self._preview or not obj or not ann.has_color(obj):
+            return None
+        return self._property_place(obj, ObjectColorButton.SIZE + self._expanded_width)
 
-        Кнопка всегда снаружи bbox: над объектом по правому краю рамки,
-        если там есть зазор, иначе под ним. Нет зазора ни сверху, ни снизу
-        (объект почти во весь кадр или у края вплотную) — кнопки нет, цвет
-        остаётся на панели. Размер объекта сам по себе ничего не решает.
-        """
-        if self._selected is None or self._selected >= len(self._objects):
-            return None
-        obj = self._objects[self._selected]
-        if self._preview or not ann.has_color(obj):
-            return None
+    def _property_place(self, obj, width):
+        """Общие отступы и порядок сторон для всех восьми инструментов."""
         x, y, w, h = ann.object_rect(obj)
-        _, y0 = self._to_view((x, y))  # верх рамки: кнопка встаёт над ним
-        x1, y1 = self._to_view((x + w, y + h))  # правый низ рамки
+        x0, y0 = self._to_view((x, y))
+        x1, y1 = self._to_view((x + w, y + h))
         bx, by, bw, bh = self._chip_bounds()
-        size = self._color_chip.width()
-        cx = min(max(x1 - size - self._stepper.width() - 2, bx), bx + bw - size)
-        height = self._color_chip.height()
-        above = y0 - CHIP_GAP - height
-        below = y1 + CHIP_GAP
-        for py in (above, below):
-            if by <= py <= by + bh - height:
-                rect = QRect(cx, py, size + self._stepper.width(), height)
-                if self._panel and not self._panel.isHidden() and self._panel.geometry().intersects(rect):
-                    continue
-                return cx, py
+        height = ObjectColorButton.SIZE
+        cx = min(max(x1 - width, bx), bx + bw - width)
+        cy = min(max(y0, by), by + bh - height)
+        for px, py in ((cx, y0 - CHIP_GAP - height), (cx, y1 + CHIP_GAP),
+                       (x1 + CHIP_GAP, cy), (x0 - CHIP_GAP - width, cy)):
+            area = QRect(px, py, width, height)
+            if not QRect(bx, by, bw, bh).contains(area):
+                continue
+            if self._panel and not self._panel.isHidden() and self._panel.geometry().intersects(area):
+                continue
+            return px, py
         return None
 
     def _chip_bounds(self):
@@ -419,36 +416,44 @@ class AnnotationCanvas(QWidget):
     def _init_stepper(self):
         self._stepper = QFrame(self)
         self._stepper.setObjectName("stepper")
-        self._stepper.setStyleSheet(
-            f"#stepper {{ background:{theme.NAVY}; border-radius:9px; }}"
-            f"QPushButton {{ color:{theme.BG}; background:{theme.INK}; border-radius:6px; }}"
-            f"QPushButton:hover {{ background:{theme.ACCENT}; }}"
-            f"QPushButton:disabled {{ color:{theme.MUTED}; }}"
-            f"QLabel {{ color:{theme.BG}; font-size:12px; font-weight:600; }}")
-        row = QHBoxLayout(self._stepper)
-        row.setContentsMargins(4, 4, 4, 4)
-        row.setSpacing(2)
+        self._stepper.setAttribute(Qt.WidgetAttribute.WA_NoMousePropagation)
         self._value_label = QLabel(self._stepper)
         self._value_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._value_label.setFixedWidth(67)
+        self._value_label.setGeometry(0, 10, 40, 20)
+        font = self._value_label.font()
+        font.setPixelSize(12)
+        font.setWeight(QFont.Weight.DemiBold)
+        self._value_label.setFont(font)
+        self._chevron = QLabel(self._stepper)
+        self._chevron.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._chevron.setGeometry(0, 0, 22, 40)
+        self._chevron.setPixmap(icons.pixmap("chevron", theme.LINE, 16, self.devicePixelRatioF()))
+        self._chevron.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self._expanded_width = 72
+        self._fold_owner = None
+        self._fold_timer = QTimer(self)
+        self._fold_timer.setSingleShot(True)
+        self._fold_timer.setInterval(350)
+        self._fold_timer.timeout.connect(self._collapse_stepper)
+        self._fold = QVariantAnimation(self)
+        self._fold.setDuration(150)
+        self._fold.valueChanged.connect(self._set_fold_width)
+        self._color_chip.installEventFilter(self)
         self._steps = {}
         for step, symbol, hint in (
                 (-1, "step_down", QCoreApplication.translate("canvas", "Уменьшить · колесо вниз")),
                 (1, "step_up", QCoreApplication.translate("canvas", "Увеличить · колесо вверх"))):
-            if step == 1:
-                row.addWidget(self._value_label)
             button = QPushButton(self._stepper)
             button.setIcon(QIcon(icons.pixmap(symbol, theme.PANEL, 20, self.devicePixelRatioF())))
-            button.setFixedSize(32, 32)
+            button.setIconSize(QSize(16, 16))
+            button.setGeometry(42, 2 if step == 1 else 20, 28, 18)
             button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
             button.setAccessibleName(hint)
             button.setToolTip(hint)
             button.clicked.connect(lambda checked=False, s=step: self._adjust_selected(s))
-            row.addWidget(button)
             self._steps[step] = button
             button.installEventFilter(self)
-        self._stepper.setFixedSize(row.sizeHint())
         self._stepper.installEventFilter(self)
         self._value_label.installEventFilter(self)
         self._stepper.hide()
@@ -460,6 +465,44 @@ class AnnotationCanvas(QWidget):
         self._hint_timer = QTimer(self)
         self._hint_timer.setSingleShot(True)
         self._hint_timer.timeout.connect(self._size_hint.hide)
+        self._layout_stepper(joined=False)
+
+    def _layout_stepper(self, *, joined):
+        """Меняется только стык с кнопкой цвета и возможность свернуть блок."""
+        left = "border-top-left-radius:0; border-bottom-left-radius:0;" if joined else ""
+        self._stepper.setStyleSheet(
+            f"#stepper {{ background:{theme.NAVY};border-radius:9px;{left} }}"
+            f"QPushButton {{ color:{theme.BG}; background:{theme.INK};"
+            f" border:none; border-radius:4px; }}"
+            f"QPushButton:hover {{ background:{theme.ACCENT}; }}"
+            f"QPushButton:disabled {{ color:{theme.MUTED}; }}"
+            f"QLabel {{ color:{theme.BG}; }}")
+        self._value_label.setStyleSheet(f"border-left:1px solid {theme.MUTED}" if joined else "")
+        self._set_fold_width(22 if joined else self._expanded_width)
+
+    def _set_fold_width(self, width):
+        self._stepper.setFixedSize(width, ObjectColorButton.SIZE)
+        self._chevron.setVisible(width == 22)
+        self._value_label.setVisible(width >= 40)
+        if width >= 40:
+            self._size_hint.hide()
+
+    def _animate_stepper(self, width):
+        self._fold.stop()
+        if self._stepper.width() != width:
+            self._fold.setStartValue(self._stepper.width())
+            self._fold.setEndValue(width)
+            self._fold.start()
+
+    def _expand_stepper(self):
+        if self._fold_owner is not None:
+            self._fold_timer.stop()
+            self._animate_stepper(self._expanded_width)
+
+    def _collapse_stepper(self):
+        if (self._fold_owner is not None and not self._color_chip.underMouse()
+                and not self._stepper.underMouse() and self._popups["color"].isHidden()):
+            self._animate_stepper(22)
 
     def _chosen(self):
         if self._selected is not None and 0 <= self._selected < len(self._objects):
@@ -494,30 +537,10 @@ class AnnotationCanvas(QWidget):
         return f"{value:g}" + (" %" if kind in ("hl", "spot") else " px")
 
     def _step_place(self, obj):
-        x, y, w, h = ann.object_rect(obj)
-        x0, y0 = self._to_view((x, y))
-        x1, y1 = self._to_view((x + w, y + h))
-        bx, by, bw, bh = self._chip_bounds()
-        sw, sh = self._stepper.width(), self._stepper.height()
-        if bw < sw or bh < sh:
-            return None
-        cx = min(max(x1 - sw, bx), bx + bw - sw)
-        chip = self._color_chip
-        if not chip.isHidden():
-            cx = min(chip.x() + chip.width() + 2, bx + bw - sw)
-        cy = min(max(y0, by), by + bh - sh)
-        candidates = [(cx, y0 - CHIP_GAP - sh), (cx, y1 + CHIP_GAP),
-                      (x1 + CHIP_GAP, cy), (x0 - CHIP_GAP - sw, cy)]
-        for px, py in candidates:
-            rect = QRect(px, py, sw, sh)
-            if not QRect(bx, by, bw, bh).contains(rect):
-                continue
-            if self._panel and not self._panel.isHidden() and self._panel.geometry().intersects(rect):
-                continue
-            if not chip.isHidden() and chip.geometry().intersects(rect):
-                continue
-            return px, py
-        return None
+        if ann.has_color(obj):
+            chip = self._color_chip
+            return None if chip.isHidden() else (chip.x() + chip.width(), chip.y())
+        return self._property_place(obj, self._expanded_width)
 
     def _sync_stepper(self):
         if not hasattr(self, "_stepper"):
@@ -529,7 +552,17 @@ class AnnotationCanvas(QWidget):
             return
         kind = obj["type"]
         value = self._parameter(kind, obj)
-        self._value_label.setText(self._value_text(kind, value))
+        text = self._value_text(kind, value)
+        if self._value_label.text() != text:
+            # До 10000 px у мозаики. Кегль, геометрия и кнопки не меняются.
+            font = self._value_label.font()
+            font.setStretch(100)
+            width = QFontMetrics(font).horizontalAdvance(text)
+            available = self._value_label.width() - 2
+            if width > available:
+                font.setStretch(max(1, available * 100 // width))
+            self._value_label.setFont(font)
+            self._value_label.setText(text)
         _, _, step_size, _, _ = ann.PARAMS[kind]
         for btn in self._steps.values():
             btn.setToolTip(btn.accessibleName() + " · " + self._value_text(kind, step_size))
@@ -576,7 +609,7 @@ class AnnotationCanvas(QWidget):
                 if kind == "blur":
                     self._blur_dirty = True
         self.update()
-        if obj is not None and not self._stepper.isHidden():
+        if obj is not None and not self._stepper.isHidden() and not self._value_label.isHidden():
             self._size_hint.hide()
             return
         self._size_hint.setText(self._value_text(kind, value))
@@ -625,7 +658,8 @@ class AnnotationCanvas(QWidget):
         for key, other in self._popups.items():
             if key != "color":
                 other.hide()
-        popup.set_color(self._objects[self._selected]["color"])
+        self._expand_stepper()
+        self._sync_color()
         popup.adjustSize()
         chip = self._color_chip
         pos = panel_layout.popup_place(
@@ -1335,9 +1369,17 @@ class AnnotationCanvas(QWidget):
         painter.drawPixmap(target, pm, QRectF(pm.rect()))
 
     def eventFilter(self, obj, event):
+        if hasattr(self, "_fold") and self._fold_owner is not None:
+            if obj in (self._stepper, self._color_chip):
+                if event.type() == QEvent.Type.Enter:
+                    self._expand_stepper()
+                elif event.type() == QEvent.Type.Leave:
+                    self._fold_timer.start()
+            elif obj is self._popups.get("color") and event.type() == QEvent.Type.Hide:
+                self._fold_timer.start()
         if event.type() in (QEvent.Type.Wheel, QEvent.Type.MouseButtonDblClick):
             kind = getattr(obj, "_name", None)
-            if obj in (self._stepper, self._value_label, *self._steps.values()):
+            if obj in (self._stepper, self._color_chip, self._value_label, *self._steps.values()):
                 selected = self._chosen()
                 kind = selected["type"] if selected else None
                 if event.type() == QEvent.Type.MouseButtonDblClick:
@@ -1400,8 +1442,10 @@ class AnnotationCanvas(QWidget):
             target.set_window_snap(settings.window_snap_enabled())
         btn = self._panel.button(name)
         if name == "resize" and self._selection:
-            r = self._physical_rect(QRect(*self._selection))
-            target.set_dimensions(r.width(), r.height())
+            size = self._selection_pixel_size()
+            target.set_dimensions(size.width(), size.height())
+        elif name == "color":
+            self._sync_color()
         if anchor is None:
             anchor = QRect(btn.mapTo(self, QPoint(0, 0)), btn.size())
         # Текст сочетаний и размеров обновляется уже после создания попапа.
@@ -1493,16 +1537,23 @@ class AnnotationCanvas(QWidget):
             "canvas", "OCR недоступен: {reason}").format(reason=reason)
         self._finish_ocr_hold(lambda: self._show_toast(message))
 
+    def _sync_scale(self):
+        self._popups["resize"].set_scale(self._scale_percent)
+        self._panel.button("resize").set_badge(f"{self._scale_percent}%")
+
     def _on_scale_chosen(self, value):
         self._scale_percent = value
-        self._popups["resize"].set_scale(value)
-        self._panel.button("resize").set_badge(f"{value}%")
+        self._sync_scale()
         self._popups["resize"].hide()
+
+    def _sync_color(self):
+        obj = self._chosen()
+        color = obj["color"] if obj and ann.has_color(obj) else self._ann_color
+        self._panel.button("color").set_fill_color(color)
+        self._popups["color"].set_color(color)
 
     def _on_color_chosen(self, hex_color):
         self._ann_color = hex_color  # новые объекты — этим цветом
-        self._popups["color"].set_color(hex_color)
-        self._panel.button("color").set_fill_color(hex_color)
         self._popups["color"].hide()
         # выбранному объекту цвет меняем тоже (правка undoable)
         if self._selected is not None and self._selected < len(self._objects):
@@ -1511,6 +1562,7 @@ class AnnotationCanvas(QWidget):
                 self._push_history()
                 obj["color"] = hex_color
                 self.update()
+        self._sync_color()
 
     def _on_mode_chosen(self, mode):
         settings.set_panel_mode(mode)
@@ -1518,9 +1570,6 @@ class AnnotationCanvas(QWidget):
 
     def _on_watermark_toggled(self, enabled):
         settings.set_watermark_enabled(enabled)
-        text = QCoreApplication.translate(
-            "canvas", "Водяной знак включён" if enabled else "Водяной знак выключен")
-        self._show_toast(text)
         self.update()
 
     def _on_window_snap_toggled(self, enabled):
@@ -1539,7 +1588,7 @@ class AnnotationCanvas(QWidget):
         hotkey.get_listener().reload()
         label = hotkey.combo_label(combo)
         self._show_toast(QCoreApplication.translate(
-            "canvas", "Горячая клавиша: {label}. Если не срабатывает — проверь "
+            "canvas", "Горячая клавиша: {label}. Если не срабатывает — проверьте "
                       "конфликт с другими программами").format(label=label))
 
     def _on_quiet_hotkey_chosen(self, combo):
@@ -1552,15 +1601,6 @@ class AnnotationCanvas(QWidget):
         """Тумблер перехвата PrtScr: применяется сразу, без перезапуска."""
         settings.set_suppress_prtscr(enabled)
         hotkey.get_listener().reload()
-        if enabled:
-            text = QCoreApplication.translate(
-                "canvas", "PrtScr перехвачен — стандартный снимок "
-                          "Windows открываться не будет")
-        else:
-            text = QCoreApplication.translate(
-                "canvas", "PrtScr у Windows — стандартный снимок "
-                          "остаётся за системой")
-        self._show_toast(text)
 
     # --- золотой путь: кадр, файл, буфер, папка, почта ---
 

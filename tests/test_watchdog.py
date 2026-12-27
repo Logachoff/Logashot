@@ -212,7 +212,7 @@ def _tap_combo(matcher, mod_scan=56, key_scan=44):
 
 def test_trigger_counter_visible_in_heartbeat_log(portable_settings, mocked_keyboard,
                                                   log_file, monkeypatch):
-    """Счётчик срабатываний в логе: по нему владелец проверяет, что хоткей
+    """Счётчик срабатываний в логе: по нему проверяют, что хоткей
     срабатывает ровно один раз на нажатие (двойные срабатывания видны)."""
     monkeypatch.setattr(hotkey, "HEARTBEAT_LOG_SEC", 0.0)  # строка на каждом тике
     s.set_capture_hotkey("alt+z")

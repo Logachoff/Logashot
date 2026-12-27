@@ -1,16 +1,22 @@
 """Общие панели захвата и пина. Геометрия рядов — в panel_layout."""
 
-from PySide6.QtCore import QCoreApplication, QPoint, QRect, QRectF, Qt, Signal
+from functools import lru_cache
+
+from PySide6.QtCore import QCoreApplication, QPoint, QPointF, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import (
     QColor,
     QCursor,
     QFont,
+    QFontMetrics,
     QGuiApplication,
+    QImage,
     QPainter,
+    QPainterPath,
     QPen,
 )
 from PySide6.QtWidgets import (
     QAbstractButton,
+    QButtonGroup,
     QComboBox,
     QFrame,
     QHBoxLayout,
@@ -34,11 +40,74 @@ _PRESS_SCALE = 0.93  # «утопление» кнопки при нажатии
 _CLICK_SLOP = 4  # сдвиг монограммы, после которого это уже не клик, px
 
 
-def _rgba(hex_color, alpha):
-    """Цвет токена с прозрачностью (производные альфы — из токен-файла)."""
-    color = QColor(hex_color)
-    color.setAlpha(alpha)
-    return color
+@lru_cache(maxsize=128)
+def _dot_image(color, diameter, ring, dpr):
+    """Растеризуем концентрические заливки один раз в сетку пикселей экрана."""
+    side = round((30 if ring else diameter) * dpr)
+    factor = 8
+    size = side * factor
+    image = QImage(size, size, QImage.Format.Format_ARGB32_Premultiplied)
+    image.fill(Qt.GlobalColor.transparent)
+    center = QPointF(size / 2, size / 2)
+    unit = dpr * factor
+    painter = QPainter(image)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setPen(Qt.PenStyle.NoPen)
+    if ring:
+        path = QPainterPath()
+        path.addEllipse(center, size / 2, size / 2)
+        path.addEllipse(center, size / 2 - 2 * unit, size / 2 - 2 * unit)
+        painter.fillPath(path, QColor(ring))
+    radius = min(size / 2, diameter * unit / 2)
+    painter.setBrush(QColor(theme.LINE))
+    painter.drawEllipse(center, radius, radius)
+    radius -= 1.5 * unit
+    painter.setBrush(QColor(color))
+    painter.drawEllipse(center, radius, radius)
+    painter.end()
+    dot = image.scaled(side, side, Qt.AspectRatioMode.IgnoreAspectRatio,
+                       Qt.TransformationMode.SmoothTransformation)
+    dot.setDevicePixelRatio(dpr)
+    return dot
+
+
+def _draw_dot(painter, rect, color, diameter, ring=None):
+    """Общая точка панели, плашки и палитры. Без дробного сдвига при 125/150 %."""
+    dot = _dot_image(color, diameter, ring, painter.device().devicePixelRatioF())
+    transform = painter.deviceTransform()
+    center = transform.map(QRectF(rect).center())
+    origin = QPointF(round(center.x() - dot.width() / 2),
+                     round(center.y() - dot.height() / 2))
+    painter.drawImage(transform.inverted()[0].map(origin), dot)
+
+
+class TitleButton(QAbstractButton):
+    """Кнопка шапки окна (− ▢ ✕): своя SVG-иконка, hover как у панели;
+    у «закрыть» hover — --ann-red (разрушающее действие)."""
+
+    def __init__(self, icon, tooltip, parent, danger=False):
+        super().__init__(parent)
+        self._icon = icon
+        self._danger = danger
+        self.setFixedSize(30, 24)
+        self.setToolTip(tooltip)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        hovered = self.underMouse()
+        if hovered:
+            painter.setPen(Qt.PenStyle.NoPen)
+            if self._danger:
+                painter.setBrush(QColor(theme.ANN_RED))
+            else:
+                painter.setBrush(QColor(255, 255, 255, 18))  # rgba(.07) из токенов
+            painter.drawRoundedRect(self.rect().adjusted(0, 0, -1, -1), 6, 6)
+        color = theme.BG if hovered else theme.GRAY
+        pm = icons.pixmap(self._icon, color, 14, self.devicePixelRatioF())
+        painter.drawPixmap((self.width() - 14) // 2, (self.height() - 14) // 2, pm)
+        painter.end()
 
 
 class IconButton(QAbstractButton):
@@ -90,8 +159,9 @@ class IconButton(QAbstractButton):
 
     def set_fill_color(self, hex_color):
         """Цвет заливки иконки (точка текущего цвета аннотаций)."""
-        self._fill_color = hex_color
-        self.update()
+        if self._fill_color != hex_color:
+            self._fill_color = hex_color
+            self.update()
 
     def set_active(self, active):
         """Подсветка активного инструмента (фон --navy)."""
@@ -165,7 +235,6 @@ class IconButton(QAbstractButton):
             icon_size = 16
         elif self._ghost:
             icon_size -= 3
-        pm = icons.pixmap(self._name, icon_color, icon_size, dpr)
         icon_rect = QRect((self.width() - icon_size) // 2,
                           (self.height() - icon_size) // 2,
                           icon_size, icon_size)
@@ -176,15 +245,6 @@ class IconButton(QAbstractButton):
             w = icon_rect.width() * _PRESS_SCALE
             h = icon_rect.height() * _PRESS_SCALE
             icon_rect = QRect(round(x), round(y), round(w), round(h))
-        if self._name == "color" and theme.is_light(self._fill_color):
-            # точка текущего цвета: под белым кругом тёмная подложка
-            center = icon_rect.center()
-            radius = icon_rect.width() * 7 / 24 + 1.5
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(theme.ANN_OUTLINE))
-            painter.drawEllipse(QRect(int(center.x() - radius),
-                                      int(center.y() - radius),
-                                      int(radius * 2), int(radius * 2)))
         if self._name == "copy":
             icon_rect.moveLeft(12)
             painter.setPen(QColor(theme.BG))
@@ -195,7 +255,10 @@ class IconButton(QAbstractButton):
             painter.setPen(QPen(QColor(theme.OCR_GLOW), 1))
             painter.drawRoundedRect(self.rect().adjusted(1, 1, -2, -2), 8, 8)
             painter.drawLine(13, self.height() - 4, self.width() - 13, self.height() - 4)
-        painter.drawPixmap(icon_rect, pm)
+        if self._name == "color":
+            _draw_dot(painter, self.rect(), icon_color, round(icon_rect.width() * 7 / 12) + 3)
+        else:
+            painter.drawPixmap(icon_rect, icons.pixmap(self._name, icon_color, icon_size, dpr))
 
         # бейдж рисуем без scale — иначе уходит за края кнопки
         if self._badge:
@@ -235,17 +298,17 @@ def panel_spec():
     return (
         ("copy", QCoreApplication.translate("panel", "Скопировать в буфер — Ctrl+C"), {"accent": True}),
         None,
-        ("save", QCoreApplication.translate("panel", "Сохранить копию в папку — Ctrl+S"), {}),
-        ("select", QCoreApplication.translate("panel", "Выбор — двигать и править объекты · клавиша V"), {}),
-        ("arrow", QCoreApplication.translate("panel", "Стрелка — нажми и потяни · клавиша 1"), {}),
-        ("text", QCoreApplication.translate("panel", "Текст — клик и печатай · клавиша 2"), {}),
-        ("blur", QCoreApplication.translate("panel", "Замазать чувствительное — мозаика, не чёрный квадрат · клавиша 3"), {}),
-        ("marker", QCoreApplication.translate("panel", "Маркер — обведи, как в Paint · клавиша 6"), {}),
-        ("hl", QCoreApplication.translate("panel", "Выделение области — подсвети текстовый кусок · клавиша 7"), {}),
-        ("spot", QCoreApplication.translate("panel", "Прожектор · Alt+7"), {}),
-        ("frame", QCoreApplication.translate("panel", "Рамка — обведи прямоугольником, цвет как у аннотаций · клавиша 8"), {}),
-        ("ocr", QCoreApplication.translate("panel", "OCR — выдели текст, он попадёт в буфер (локально, без облака) · клавиша 5"), {}),
-        ("num", QCoreApplication.translate("panel", "Номер шага — клик · клавиша 4"), {}),
+        ("save", QCoreApplication.translate("panel", "Сохранить как… · Ctrl+S"), {}),
+        ("select", QCoreApplication.translate("panel", "Выбор · V\nПеремещайте и редактируйте объекты."), {}),
+        ("arrow", QCoreApplication.translate("panel", "Стрелка · 1\nНажмите и потяните мышью."), {}),
+        ("text", QCoreApplication.translate("panel", "Текст · 2\nЩёлкните и введите текст."), {}),
+        ("blur", QCoreApplication.translate("panel", "Мозаика · 3\nВыделите область, которую нужно скрыть."), {}),
+        ("marker", QCoreApplication.translate("panel", "Маркер · 6\nОбведите нужный фрагмент."), {}),
+        ("hl", QCoreApplication.translate("panel", "Заливка · 7\nВыделите область цветом."), {}),
+        ("spot", QCoreApplication.translate("panel", "Прожектор · Alt+7\nВыделите одну или несколько светлых областей."), {}),
+        ("frame", QCoreApplication.translate("panel", "Рамка · 8\nОбведите область прямоугольником."), {}),
+        ("ocr", QCoreApplication.translate("panel", "OCR · 5\nВыделите текст для копирования в буфер.\nРаспознавание работает локально, без облака."), {}),
+        ("num", QCoreApplication.translate("panel", "Номер шага · 4\nЩёлкните, чтобы поставить номер."), {}),
         ("color", QCoreApplication.translate("panel", "Цвет аннотаций"), {}),
         ("undo", QCoreApplication.translate("panel", "Отменить — Ctrl+Z"), {}),
         None,
@@ -288,12 +351,12 @@ class ToolbarPanel(QFrame):
                 group = 2
             if name in ("arrow", "frame", "blur", "hl", "spot"):
                 if name == "arrow":
-                    hint += QCoreApplication.translate("panel", " · Shift — шаг 45°")
+                    hint += QCoreApplication.translate("panel", "\nShift — шаг 45°")
                 else:
-                    hint += QCoreApplication.translate("panel", " · Shift — квадрат")
+                    hint += QCoreApplication.translate("panel", "\nShift — квадрат")
             if name in ("arrow", "frame", "blur", "hl", "spot", "text", "num", "marker"):
                 hint += QCoreApplication.translate(
-                    "panel", " · Колесо — изменить · Двойной клик по кнопке — сбросить")
+                    "panel", "\nКолесо — изменить · Двойной клик по кнопке — сбросить")
             if name == "copy":
                 hint += QCoreApplication.translate("panel", " · Удерживайте пробел для просмотра")
             btn = IconButton(name, hint, self, **flags)
@@ -379,54 +442,115 @@ class PinPanel(ToolbarPanel):
         self._drag_origin = None
 
 
-class ScalePopup(QFrame):
-    """Попап «Масштаб файла»: пресеты 100/75/50 (решение 15.10)."""
+_POPUP = (
+    f"#popup {{ background:{theme.NAVY};border-radius:12px;"
+    f" border:1px solid {theme.INK}; }}"
+    f"#popup QLabel {{color:{theme.BG};font-size:13px}}"
+    f"#popup QLabel#title {{font-weight:600}}"
+    f"#popup QLabel#hint {{color:{theme.LINE};font-size:12px}}"
+)
 
+
+class _ScaleTile(QPushButton):
+    """Вся плитка — одна кнопка с доступным текстом и фокусом."""
+
+    def __init__(self, value, label, parent):
+        super().__init__(parent)
+        self.percent = f"{value}%"
+        self.label = label
+        self.setCheckable(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.set_dimensions("")
+
+    def set_dimensions(self, dimensions):
+        self.dimensions = dimensions
+        self.setText(f"{self.percent} {self.label} {dimensions}".strip())
+        self.updateGeometry()
+
+    def sizeHint(self):
+        font = QFont(self.font())
+        font.setPixelSize(11)
+        fm = QFontMetrics(font)
+        return QSize(max(96, fm.horizontalAdvance(self.label) + 16,
+                         fm.horizontalAdvance(self.dimensions) + 16), 82)
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = self.rect().adjusted(1, 1, -1, -1)
+        p.setBrush(QColor(theme.ACCENT if self.isChecked() else theme.INK))
+        if self.hasFocus() or self.underMouse():
+            p.setPen(QPen(QColor(theme.LINE), 1))
+        else:
+            p.setPen(Qt.PenStyle.NoPen)
+        p.drawRoundedRect(r, 7, 7)
+        font = QFont(self.font())
+        for text, top, size in ((self.percent, 10, 17), (self.label, 36, 11),
+                                (self.dimensions, 55, 11)):
+            font.setPixelSize(size)
+            font.setBold(size == 17)
+            p.setFont(font)
+            p.setPen(QColor(theme.LINE if top == 55 and not self.isChecked() else theme.BG))
+            p.drawText(0, top, self.width(), size+6, Qt.AlignmentFlag.AlignCenter, text)
+        if self.isChecked():
+            p.setPen(QPen(QColor(theme.BG), 1.8))
+            x = self.width()-17
+            p.drawLine(x, 10, x+3, 13)
+            p.drawLine(x+3, 13, x+9, 7)
+        p.end()
+
+
+class ScalePopup(QFrame):
     scale_chosen = Signal(int)
 
     @staticmethod
     def _scale_presets():
-        """Пресеты масштаба: перевод — в момент создания попапа."""
-        return ((100, QCoreApplication.translate("panel", "100% — исходный")),
-                (75, QCoreApplication.translate("panel", "75% — для переписки")),
-                (50, QCoreApplication.translate("panel", "50% — для чатов")))
+        return ((100, QCoreApplication.translate("panel", "Исходный")),
+                (75, QCoreApplication.translate("panel", "Для переписки")),
+                (50, QCoreApplication.translate("panel", "Для чатов")))
 
     def __init__(self, parent):
         super().__init__(parent)
         self.setObjectName("popup")
-        self.setStyleSheet(
-            f"#popup {{ background: {theme.BG}; border-radius: 12px;"
-            f" border: 1px solid rgba(22, 33, 62, 20); }}"
-            f"QPushButton {{ border: none; background: transparent; text-align: left;"
-            f" padding: 8px 10px; border-radius: 7px; font-size: 13px; color: {theme.INK}; }}"
-            f"QPushButton:hover {{ background: {theme.CARD}; }}"
-            f"QPushButton:checked {{ background: {theme.CARD}; color: {theme.ACCENT};"
-            f" font-weight: 700; }}"
-        )
+        self.setStyleSheet(_POPUP)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(6, 6, 6, 6)
-        layout.setSpacing(0)
-        label = QLabel(QCoreApplication.translate("panel", "МАСШТАБ ФАЙЛА"), self)
-        label.setStyleSheet(
-            f"color: {theme.MUTED}; font-size: 11px; padding: 4px 10px 6px;")
-        layout.addWidget(label)
+        layout.setContentsMargins(9, 10, 9, 10)
+        layout.setSpacing(8)
+        title = QLabel(QCoreApplication.translate("panel", "Масштаб файла"), self)
+        title.setObjectName("title")
+        title.setContentsMargins(5, 0, 0, 0)
+        layout.addWidget(title)
+        row = QHBoxLayout()
+        row.setSpacing(4)
         self._options = {}
         for value, text in self._scale_presets():
-            btn = QPushButton(text, self)
-            btn.setCheckable(True)
-            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn = _ScaleTile(value, text, self)
             btn.clicked.connect(lambda checked=False, v=value: self.scale_chosen.emit(v))
-            layout.addWidget(btn)
+            row.addWidget(btn, 1)
             self._options[value] = btn
+        layout.addLayout(row)
+        line = QFrame(self)
+        line.setFixedHeight(1)
+        line.setStyleSheet(f"background:{theme.INK}")
+        layout.addWidget(line)
+        foot = QHBoxLayout()
+        foot.setContentsMargins(5, 0, 5, 0)
+        icon = QLabel(self)
+        icon.setPixmap(icons.pixmap("clipboard", theme.LINE, 15, self.devicePixelRatioF()))
+        foot.addWidget(icon)
         self._dimensions = QLabel(self)
-        self._dimensions.setStyleSheet(f"color:{theme.MUTED};padding:5px 10px;")
-        layout.addWidget(self._dimensions)
+        self._dimensions.setObjectName("hint")
+        foot.addWidget(self._dimensions, 1)
+        layout.addLayout(foot)
         self.set_scale(100)
 
     def set_dimensions(self, w, h):
-        for value, text in self._scale_presets():
+        for value, tile in self._options.items():
             a, b = storage.scale_size((w, h), value)
-            self._options[value].setText(f"{text}   {a} × {b}")
+            tile.set_dimensions(f"{a} × {b}")
+        widest = max(tile.sizeHint().width() for tile in self._options.values())
+        for tile in self._options.values():
+            tile.setFixedWidth(widest)
         self._dimensions.setText(QCoreApplication.translate(
             "panel", "В буфере всегда {w} × {h}").format(w=w, h=h))
 
@@ -436,35 +560,24 @@ class ScalePopup(QFrame):
 
 
 class _Swatch(QAbstractButton):
-    """Круглый свотч 24 px; выбранный — кольцо --ink + внутреннее кольцо --bg."""
+    """Контрастный контур у всех образцов, второе кольцо у выбранного."""
 
     def __init__(self, hex_color, tooltip, parent=None):
         super().__init__(parent)
         self._color = QColor(hex_color)
-        self.setFixedSize(24, 24)
+        self.setFixedSize(32, 34)
         self.setCheckable(True)
         self.setToolTip(tooltip)
+        self.setAccessibleName(tooltip)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
 
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        rect = self.rect().adjusted(1, 1, -1, -1)
-        if self.isChecked():
-            painter.setPen(QPen(QColor(theme.INK), 2))
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawEllipse(rect)
-            painter.setPen(QPen(QColor(theme.BG), 2))
-            painter.drawEllipse(rect.adjusted(3, 3, -3, -3))
-        inner = rect.adjusted(4, 4, -4, -4) if self.isChecked() else rect
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(self._color)
-        painter.drawEllipse(inner)
-        if theme.is_light(self._color.name()):
-            # белый свотч на светлой панели иначе не читается
-            painter.setPen(QPen(QColor(theme.ANN_OUTLINE), 1.2))
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawEllipse(inner)
+        ring = None
+        if self.isChecked() or self.hasFocus() or self.underMouse():
+            ring = theme.BG if self.isChecked() else theme.ACCENT
+        _draw_dot(painter, self.rect(), self._color.name(), 22, ring)
         painter.end()
 
 
@@ -486,27 +599,40 @@ class ColorPopup(QFrame):
     def __init__(self, parent):
         super().__init__(parent)
         self.setObjectName("popup")
-        self.setStyleSheet(
-            f"#popup {{ background: {theme.BG}; border-radius: 12px;"
-            f" border: 1px solid rgba(22, 33, 62, 20); }}"
-        )
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(8, 8, 8, 8)
-        layout.setSpacing(8)
-        label = QLabel(QCoreApplication.translate("panel", "ЦВЕТ"), self)
-        label.setStyleSheet(f"color: {theme.LINE}; font-size: 11px;")
-        layout.addWidget(label)
+        self.setStyleSheet(_POPUP)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(11, 10, 11, 8)
+        layout.setSpacing(6)
+        header = QHBoxLayout()
+        title = QLabel(QCoreApplication.translate("panel", "Цвет аннотаций"), self)
+        title.setObjectName("title")
+        header.addWidget(title)
+        header.addStretch()
+        self._color_name = QLabel(self)
+        self._color_name.setObjectName("hint")
+        header.addWidget(self._color_name)
+        layout.addLayout(header)
+        row = QHBoxLayout()
+        row.setSpacing(6)
+        layout.addLayout(row)
         self._swatches = {}
         for hex_color, tooltip in self._swatches_spec():
             sw = _Swatch(hex_color, tooltip, self)
             sw.clicked.connect(lambda checked=False, c=hex_color: self.color_chosen.emit(c))
-            layout.addWidget(sw)
+            row.addWidget(sw)
             self._swatches[hex_color] = sw
+        self._current_color = None
         self.set_color(theme.ANN_RED)
 
     def set_color(self, hex_color):
+        current = self._swatches.get(hex_color)
+        if current and current.isChecked() and self._current_color == hex_color:
+            return
+        self._current_color = hex_color
         for c, sw in self._swatches.items():
             sw.setChecked(c == hex_color)
+            if sw.isChecked():
+                self._color_name.setText(sw.toolTip().split(" — ", 1)[0])
 
 
 class ObjectColorButton(QAbstractButton):
@@ -533,9 +659,8 @@ class ObjectColorButton(QAbstractButton):
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(theme.NAVY))
         painter.drawRoundedRect(self.rect(), 9, 9)
-        painter.setBrush(self._color)
-        painter.setPen(QPen(QColor(theme.LINE), 1))
-        painter.drawEllipse(self.rect().center(), 8, 8)
+        painter.fillRect(self.width() - 9, 0, 9, self.height(), QColor(theme.NAVY))
+        _draw_dot(painter, self.rect(), self._color.name(), 18)
         painter.end()
 
 
@@ -554,7 +679,7 @@ class _Toggle(QAbstractButton):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         rect = self.rect().adjusted(1, 1, -1, -1)
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(theme.ACCENT if self.isChecked() else theme.LINE))
+        painter.setBrush(QColor(theme.ACCENT if self.isChecked() else theme.MUTED))
         painter.drawRoundedRect(rect, rect.height() / 2, rect.height() / 2)
         knob = rect.height() - 6
         kx = rect.right() - knob - 3 if self.isChecked() else rect.left() + 3
@@ -581,16 +706,13 @@ class HotkeyButton(QPushButton):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setToolTip(QCoreApplication.translate(
-            "panel", "Нажми, затем — новое сочетание"))
+            "panel", "Нажмите и введите новое сочетание"))
         self.setStyleSheet(
-            f"QPushButton {{ border: 1px solid rgba(22, 33, 62, 46);"
-            f" background: {theme.CARD}; border-radius: 8px;"
-            f" padding: 4px 10px; font-size: 12px; font-weight: 700;"
-            f" color: {theme.INK}; }}"
-            f"QPushButton:hover {{ border-color: {theme.ACCENT}; }}"
-            f"QPushButton.listening {{ border: 1px solid {theme.ACCENT};"
-            f" color: {theme.ACCENT}; background: #fff; }}"
-        )
+            f"QPushButton {{ border:1px solid {theme.INK};"
+            f" background:{theme.INK};border-radius:6px;"
+            f" padding:4px 8px;font-size:12px;font-weight:600;color:{theme.BG}; }}"
+            f"QPushButton:hover, QPushButton:focus {{border-color:{theme.ACCENT};}}"
+            f"QPushButton[listening=true] {{ background:{theme.ACCENT}; }}")
         self.clicked.connect(self._begin_listen)
 
     def set_hotkey_label(self, label):
@@ -685,39 +807,46 @@ class SettingsPopup(QFrame):
     @staticmethod
     def _modes_spec():
         """Режимы панели: перевод — в момент создания попапа."""
-        return (("immediate", QCoreApplication.translate("panel", "Сразу — панель после выделения")),
-                ("ctrl", QCoreApplication.translate("panel", "По Ctrl — пока держишь клавишу")))
+        return (("immediate", QCoreApplication.translate("panel", "Сразу")),
+                ("ctrl", QCoreApplication.translate("panel", "По Ctrl")))
 
     def __init__(self, parent):
         super().__init__(parent)
         self.setObjectName("popup")
         self.setStyleSheet(
-            f"#popup {{ background: {theme.BG}; border-radius: 12px;"
-            f" border: 1px solid rgba(22, 33, 62, 20); }}"
-            f"QPushButton {{ border: none; background: transparent; text-align: left;"
-            f" padding: 8px 10px; border-radius: 7px; font-size: 13px; color: {theme.INK}; }}"
-            f"QPushButton:hover {{ background: {theme.CARD}; }}"
-            f"QPushButton:checked {{ background: {theme.CARD}; color: {theme.ACCENT}; }}"
-            f"QLabel#hint {{ color: {theme.MUTED}; font-size: 13px; }}"
-        )
+            _POPUP +
+            f"#popup QLabel#hint {{color:{theme.BG}}}"
+            f"QPushButton#mode {{background:{theme.INK};border:1px solid {theme.INK};"
+            f" border-radius:6px;padding:5px 10px;color:{theme.LINE};font-size:12px}}"
+            f"QPushButton#mode:hover, QPushButton#mode:focus {{border-color:{theme.LINE}}}"
+            f"QPushButton#mode:checked {{background:{theme.ACCENT};color:{theme.BG}}}"
+            f"QComboBox {{color:{theme.BG};background:{theme.INK};border-radius:6px;"
+            f" padding:4px 9px;border:1px solid {theme.MUTED}}}"
+            f"QComboBox QAbstractItemView {{background:{theme.INK};color:{theme.BG};"
+            f" selection-background-color:{theme.ACCENT};selection-color:{theme.BG}}}")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(6, 6, 6, 6)
-        layout.setSpacing(0)
-        def section(label):
-            title = QLabel(label, self)
-            title.setStyleSheet(
-                f"color:{theme.INK}; font-size:12px; font-weight:600; padding:6px 10px;")
-            layout.addWidget(title)
-
-        section(QCoreApplication.translate("panel", "Захват"))
+        layout.setContentsMargins(6, 9, 6, 9)
+        layout.setSpacing(5)
+        title = QLabel(QCoreApplication.translate("panel", "Настройки"), self)
+        title.setObjectName("title")
+        title.setContentsMargins(10, 0, 0, 4)
+        layout.addWidget(title)
+        modes = QHBoxLayout()
+        modes.setContentsMargins(10, 0, 10, 0)
+        modes.addWidget(QLabel(QCoreApplication.translate("panel", "Панель"), self))
+        modes.addStretch()
         self._modes = {}
+        self._mode_group = QButtonGroup(self)
         for value, text in self._modes_spec():
             btn = QPushButton(text, self)
+            btn.setObjectName("mode")
             btn.setCheckable(True)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.clicked.connect(lambda checked=False, v=value: self.mode_chosen.emit(v))
-            layout.addWidget(btn)
+            self._mode_group.addButton(btn)
+            modes.addWidget(btn)
             self._modes[value] = btn
+        layout.addLayout(modes)
 
         row = QHBoxLayout()
         row.setContentsMargins(10, 2, 10, 0)
@@ -770,10 +899,9 @@ class SettingsPopup(QFrame):
         row.addWidget(self._window_snap)
         layout.addLayout(row)
 
-        section(QCoreApplication.translate("panel", "Сохранение"))
         row = QHBoxLayout()
         row.setContentsMargins(10, 8, 10, 6)
-        hint = QLabel(QCoreApplication.translate("panel", "Полоска-визитка"), self)
+        hint = QLabel(QCoreApplication.translate("panel", "Визитка на снимке"), self)
         hint.setObjectName("hint")
         row.addWidget(hint)
         row.addStretch(1)
@@ -784,7 +912,6 @@ class SettingsPopup(QFrame):
         layout.addLayout(row)
 
         self._format_index = layout.count()
-        section(QCoreApplication.translate("panel", "Приложение"))
         row = QHBoxLayout()
         row.setContentsMargins(10, 0, 10, 6)
         hint = QLabel(
@@ -811,7 +938,7 @@ class SettingsPopup(QFrame):
             self._reject_hotkey(self._hotkey_btn, settings.capture_hotkey(),
                                 QCoreApplication.translate(
                                     "panel", "Занято тихим скриншотом — "
-                                             "выбери другое"))
+                                             "выберите другое"))
             return
         self.hotkey_chosen.emit(combo)
 
@@ -820,7 +947,7 @@ class SettingsPopup(QFrame):
         if hotkey_taken(combo) == "capture":
             self._reject_hotkey(self._quiet_btn, settings.quiet_hotkey(),
                                 QCoreApplication.translate(
-                                    "panel", "Занято захватом — выбери "
+                                    "panel", "Занято захватом — выберите "
                                              "другое сочетание"))
             return
         self.quiet_hotkey_chosen.emit(combo)
@@ -966,8 +1093,8 @@ class SettingsWindow(SettingsPopup):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
-        painter.setPen(QPen(QColor(22, 33, 62, 20), 1))
-        painter.setBrush(QColor(theme.BG))
+        painter.setPen(QPen(QColor(theme.INK), 1))
+        painter.setBrush(QColor(theme.NAVY))
         painter.drawRoundedRect(rect, self._RADIUS, self._RADIUS)
         painter.end()
 

@@ -11,7 +11,7 @@
 ; Бесшумная установка: setup.exe /VERYSILENT /NORESTART
 
 #define AppName      "LogaShot"
-#define AppVersion   "0.9.0"
+#define AppVersion   "0.10.0"
 #define AppPublisher "Мастерская Logachoff"
 #define AppURL       "https://logachoff.ru"
 #define AppExe       "LogaShot.exe"
@@ -32,7 +32,7 @@ MinVersion=10.0.17763
 DisableProgramGroupPage=yes
 PrivilegesRequiredOverridesAllowed=commandline
 OutputDir=..\dist
-OutputBaseFilename=LogaShot_0.9.0_setup
+OutputBaseFilename=LogaShot_0.10.0_setup
 SetupIconFile=..\assets\LogaShot.ico
 Compression=lzma2
 SolidCompression=yes
@@ -55,11 +55,11 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "..\dist\LogaShot\*"; DestDir: "{app}"; Excludes: "portable,settings.ini"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
-Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
+Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; Parameters: "--capture"
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Parameters: "--capture"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#StringChange(AppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#AppExe}"; Parameters: "--setup"; Description: "{cm:LaunchProgram,{#StringChange(AppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 
 [InstallDelete]
 ; Установленная версия не является portable — убираем маркер и settings.ini,

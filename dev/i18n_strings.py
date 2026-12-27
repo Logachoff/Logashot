@@ -14,10 +14,9 @@ TRANSLATIONS = {
     "Уменьшить · колесо вниз": "Decrease · Scroll down",
     "Увеличить · колесо вверх": "Increase · Scroll up",
     "Авто": "Auto",
-    "Прожектор · Alt+7": "Spotlight · Alt+7",
-    " · Shift — шаг 45°": " · Shift — 45° increments",
-    " · Shift — квадрат": " · Shift — square",
-    " · Колесо — изменить · Двойной клик по кнопке — сбросить": " · Scroll to adjust · Double-click the button to reset",
+    "\nShift — шаг 45°": "\nShift — 45° increments",
+    "\nShift — квадрат": "\nShift — square",
+    "\nКолесо — изменить · Двойной клик по кнопке — сбросить": "\nScroll to adjust · Double-click the button to reset",
     " · Удерживайте пробел для просмотра": " · Hold Space to preview",
     "В буфере всегда {w} × {h}": "Clipboard always {w} × {h}",
     "Захват": "Capture",
@@ -45,13 +44,9 @@ TRANSLATIONS = {
     # --- canvas ---
     "Текст аннотации": "Annotation text",
     "OCR недоступен: {reason}": "OCR unavailable: {reason}",
-    "Горячая клавиша: {label}. Если не срабатывает — проверь конфликт "
+    "Горячая клавиша: {label}. Если не срабатывает — проверьте конфликт "
     "с другими программами":
         "Hotkey: {label}. If it doesn't work, check for a conflict with other apps",
-    "PrtScr перехвачен — стандартный снимок Windows открываться не будет":
-        "PrtScr is captured — the standard Windows screenshot won't open",
-    "PrtScr у Windows — стандартный снимок остаётся за системой":
-        "PrtScr belongs to Windows again — the standard screenshot is the system's",
     "Сохранено в Рисунки · Скопировано": "Saved to Pictures · Copied",
     "Файл не сохранился, но кадр в буфере":
         "The file wasn't saved, but the shot is in the clipboard",
@@ -73,28 +68,21 @@ TRANSLATIONS = {
     "Файл не найден — сохраните заново": "The file is missing — save it again",
     "Не удалось открыть файл — {reason}": "Couldn't open the file — {reason}",
     "Открываю файл": "Opening the file",
-    "Водяной знак включён": "Watermark enabled",
-    "Водяной знак выключен": "Watermark disabled",
 
     # --- firstrun ---
-    "LogaShot — как это работает": "LogaShot — how it works",
-    "Покажу один раз. Дальше — просто работает.":
-        "Shown once. After that it just works.",
-    "Нажми и выдели область. Скриншот сразу сохраняется в «Рисунки/LogaShot» "
-    "и копируется в буфер.":
-        "Press and drag over an area. The screenshot goes to “Pictures/LogaShot” "
-        "and to the clipboard right away.",
-    "Кадр в буфер — отправляй куда привык. В почту — Ctrl+M.":
-        "The shot is in the clipboard — send it wherever you like. "
-        "To email — Ctrl+M.",
-    "Пин": "Pin",
-    "Закрепит скрин поверх окон — переписывай из 1С в Excel, не переключаясь.":
-        "Pins the shot on top of windows — retype from 1C into Excel "
-        "without switching.",
-    "Маркер": "Marker",
-    "Обведи текст, замажь лишнее, подсвети главное — как в Paint, только быстрее.":
-        "Circle the text, blur the extra, highlight the key point — "
-        "like Paint, only faster.",
+    "Первый снимок": "Your first screenshot",
+    "Эта подсказка появится один раз.": "You'll only see this tip once.",
+    "Запуск": "Start",
+    "Область": "Selection",
+    "Результат": "Result",
+    "Нажмите {combo} или щёлкните значок LogaShot возле часов. "
+    "Скрытые значки — под стрелкой вверх.":
+        "Press {combo} or click the LogaShot icon by the clock. "
+        "Click the up arrow to see hidden icons.",
+    "Щёлкните по окну или выделите область мышью.":
+        "Click a window or drag to select an area.",
+    "Нажмите «Копировать» для вставки в чат или «Сохранить как…» для записи в файл.":
+        "Click Copy to paste into a chat, or Save as… to create a file.",
     "Логика понятна )": "Got it )",
 
     # --- mailer ---
@@ -116,29 +104,24 @@ TRANSLATIONS = {
     "нет языковых пакетов распознавания": "no OCR language packs installed",
 
     # --- overlay ---
-    "Пин — оставить скрин <b>поверх окон</b>: переписывай из 1С в Excel, "
+    "Пин — оставить скрин <b>поверх окон</b>: переписывайте из 1С в Excel, "
     "не переключаясь":
         "Pin — keep the shot <b>on top of windows</b>: retype from 1C into "
         "Excel without switching",
 
     # --- panel ---
     "Скопировать в буфер — Ctrl+C": "Copy to clipboard — Ctrl+C",
-    "Сохранить копию в папку — Ctrl+S": "Save a copy to the folder — Ctrl+S",
-    "Выбор — двигать и править объекты · клавиша V":
-        "Select — move and edit objects · key V",
-    "Стрелка — нажми и потяни · клавиша 1": "Arrow — press and drag · key 1",
-    "Текст — клик и печатай · клавиша 2": "Text — click and type · key 2",
-    "Замазать чувствительное — мозаика, не чёрный квадрат · клавиша 3":
-        "Blur sensitive data — mosaic, not a black box · key 3",
-    "Маркер — обведи, как в Paint · клавиша 6":
-        "Marker — circle it like in Paint · key 6",
-    "Выделение области — подсвети текстовый кусок · клавиша 7":
-        "Highlight — light up a piece of text · key 7",
-    "Рамка — обведи прямоугольником, цвет как у аннотаций · клавиша 8":
-        "Frame — draw a rectangle, color as annotations · key 8",
-    "OCR — выдели текст, он попадёт в буфер (локально, без облака) · клавиша 5":
-        "OCR — select text, it goes to the clipboard (locally, no cloud) · key 5",
-    "Номер шага — клик · клавиша 4": "Step number — click · key 4",
+    "Сохранить как… · Ctrl+S": "Save as… · Ctrl+S",
+    "Выбор · V\nПеремещайте и редактируйте объекты.": "Select · V\nMove and edit objects.",
+    "Стрелка · 1\nНажмите и потяните мышью.": "Arrow · 1\nPress and drag.",
+    "Текст · 2\nЩёлкните и введите текст.": "Text · 2\nClick and type.",
+    "Мозаика · 3\nВыделите область, которую нужно скрыть.": "Mosaic · 3\nSelect the area to hide.",
+    "Маркер · 6\nОбведите нужный фрагмент.": "Marker · 6\nDraw around the area.",
+    "Заливка · 7\nВыделите область цветом.": "Highlight · 7\nHighlight an area with color.",
+    "Прожектор · Alt+7\nВыделите одну или несколько светлых областей.": "Spotlight · Alt+7\nSelect one or more areas to keep bright.",
+    "Рамка · 8\nОбведите область прямоугольником.": "Frame · 8\nDraw a rectangle around an area.",
+    "OCR · 5\nВыделите текст для копирования в буфер.\nРаспознавание работает локально, без облака.": "OCR · 5\nSelect text to copy to the clipboard.\nRecognition runs locally, without cloud services.",
+    "Номер шага · 4\nЩёлкните, чтобы поставить номер.": "Step number · 4\nClick to add a number.",
     "Цвет аннотаций": "Annotation color",
     "Отменить — Ctrl+Z": "Undo — Ctrl+Z",
     "Открыть папку со скриншотами — Ctrl+O": "Open the screenshots folder — Ctrl+O",
@@ -152,24 +135,23 @@ TRANSLATIONS = {
     "Отменить — Esc": "Cancel — Esc",
     "LogaShot · О программе": "LogaShot · About",
     "Снять с пина — вернуться к захвату": "Unpin — back to capture",
-    "100% — исходный": "100% — original",
-    "75% — для переписки": "75% — for messaging",
-    "50% — для чатов": "50% — for chats",
-    "МАСШТАБ ФАЙЛА": "FILE SCALE",
+    "Исходный": "Original",
+    "Для переписки": "For messaging",
+    "Для чатов": "For chats",
     "Красный — ошибка": "Red — error",
     "Оранжевый — обрати внимание": "Orange — pay attention",
     "Зелёный — всё в порядке": "Green — all good",
     "Тёмный — контрастный": "Dark — high contrast",
     "Белый — для тёмного фона": "White — for dark backgrounds",
     "Синий — нейтрально": "Blue — neutral",
-    "ЦВЕТ": "COLOR",
     "Цвет объекта": "Object color",
-    "Нажми, затем — новое сочетание": "Click, then press a new combination",
+    "Нажмите и введите новое сочетание": "Click, then press a new combination",
     "Жду нажатия…": "Waiting for keys…",
-    "Сразу — панель после выделения": "Immediately — panel after selection",
-    "По Ctrl — пока держишь клавишу": "On Ctrl — while you hold the key",
+    "Сразу": "Always",
+    "По Ctrl": "Hold Ctrl",
+    "Панель": "Toolbar",
     "НАСТРОЙКИ": "SETTINGS",
-    "Полоска-визитка": "Name tag strip",
+    "Визитка на снимке": "Signature on screenshot",
     "«Снято в LogaShot» в углу кадра — свободно отключается":
         "“Shot with LogaShot” in the corner — can be turned off",
     "Горячая клавиша": "Hotkey",
@@ -180,9 +162,9 @@ TRANSLATIONS = {
     "Запускать вместе с Windows": "Start with Windows",
     "LogaShot будет в трее сразу после входа в Windows":
         "LogaShot will be in the tray right after you sign in",
-    "Занято тихим скриншотом — выбери другое":
+    "Занято тихим скриншотом — выберите другое":
         "Taken by the silent screenshot — choose another",
-    "Занято захватом — выбери другое сочетание":
+    "Занято захватом — выберите другое сочетание":
         "Taken by capture — choose another combination",
 
     # --- panel: авто-выделение окна под курсором ---
@@ -214,8 +196,7 @@ TRANSLATIONS = {
 
 
 # lupdate не извлекает отдельные ветки условного выражения внутри translate.
-# Рантайм-строки остаются в canvas/pin; здесь регистрируются только их контексты.
+# Регистрируем строку из условной ветки в pin.py.
 CONDITIONAL_MESSAGES = {
-    "canvas": ("Водяной знак включён", "Водяной знак выключен"),
     "pin": ("Восстановить",),
 }

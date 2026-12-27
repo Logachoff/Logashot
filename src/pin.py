@@ -50,7 +50,6 @@ from PySide6.QtGui import (
     QPen,
 )
 from PySide6.QtWidgets import (
-    QAbstractButton,
     QHBoxLayout,
     QLabel,
     QScrollBar,
@@ -74,7 +73,7 @@ from canvas import (
     AnnotationCanvas,
     _virtual_geometry,
 )
-from panel import PinPanel
+from panel import PinPanel, TitleButton
 
 _HEADER_MARGIN = 6  # поля вокруг панели-шапки
 _TITLE_H = 28  # высота шапки окна (кнопки − ▢ ✕)
@@ -175,35 +174,6 @@ class _ScrollBar(QScrollBar):
         super().leaveEvent(event)
 
 
-class _TitleButton(QAbstractButton):
-    """Кнопка шапки окна (− ▢ ✕): своя SVG-иконка, hover как у панели;
-    у «закрыть» hover — --ann-red (разрушающее действие)."""
-
-    def __init__(self, icon, tooltip, parent, danger=False):
-        super().__init__(parent)
-        self._icon = icon
-        self._danger = danger
-        self.setFixedSize(30, _TITLE_H - 4)
-        self.setToolTip(tooltip)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-
-    def paintEvent(self, event):
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        hovered = self.underMouse()
-        if hovered:
-            painter.setPen(Qt.PenStyle.NoPen)
-            if self._danger:
-                painter.setBrush(QColor(theme.ANN_RED))
-            else:
-                painter.setBrush(QColor(255, 255, 255, 18))  # rgba(.07) из токенов
-            painter.drawRoundedRect(self.rect().adjusted(0, 0, -1, -1), 6, 6)
-        color = theme.BG if hovered else theme.GRAY
-        pm = icons.pixmap(self._icon, color, 14, self.devicePixelRatioF())
-        painter.drawPixmap((self.width() - 14) // 2, (self.height() - 14) // 2, pm)
-        painter.end()
-
-
 class TitleBar(QWidget):
     """Шапка пин-окна: монограмма + «LogaShot» слева, кнопки − ▢ ✕ справа.
 
@@ -227,11 +197,11 @@ class TitleBar(QWidget):
         title.setStyleSheet(f"color: {theme.MUTED}; font-size: 12px;")
         layout.addWidget(title)
         layout.addStretch(1)
-        self.btn_min = _TitleButton(
+        self.btn_min = TitleButton(
             "min", QCoreApplication.translate("pin", "Свернуть"), self)
-        self.btn_max = _TitleButton(
+        self.btn_max = TitleButton(
             "max", QCoreApplication.translate("pin", "Развернуть во весь экран"), self)
-        self.btn_close = _TitleButton(
+        self.btn_close = TitleButton(
             "cancel", QCoreApplication.translate("pin", "Закрыть"), self, danger=True)
         layout.addWidget(self.btn_min)
         layout.addWidget(self.btn_max)
@@ -381,8 +351,8 @@ class PinWindow(AnnotationCanvas):
         # окантовка окна — отдельным слоем выше полос (Б3.1, Б3.2)
         self._border = _FrameLayer(self)
         # синхронизируем кнопки с состоянием из оверлея
-        self._panel.button("resize").set_badge(f"{self._scale_percent}%")
-        self._panel.button("color").set_fill_color(self._ann_color)
+        self._sync_scale()
+        self._sync_color()
 
         self._win_drag = None  # (режим, ручка, стартовый rect, стартовый глобал)
         self._drag_handle = -1  # ручка рамки выделения при _DRAG_FRAME_RESIZE
@@ -963,8 +933,8 @@ class PinWindow(AnnotationCanvas):
         """Плашка размеров у рамки (правила оверлея): шапка окна
         всегда «панель сверху» — плашка рисуется у нижней грани рамки;
         не влезает — над рамкой; кламп в пределы окна."""
-        x, y, w, h = self._selection
-        text = f"{w} × {h}"
+        x, y, _, h = self._selection
+        text = self._size_badge_text()
         metrics = painter.fontMetrics()
         pad = 6
         bw = metrics.horizontalAdvance(text) + pad * 2

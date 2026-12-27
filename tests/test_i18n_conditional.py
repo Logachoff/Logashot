@@ -12,8 +12,7 @@ from PySide6.QtCore import QCoreApplication, QTranslator
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE_ROOT = Path(os.environ.get("LOGA_DS17_SOURCE_ROOT", ROOT))
 EXPECTED = {
-    ("canvas", "Водяной знак включён"): "Watermark enabled",
-    ("canvas", "Водяной знак выключен"): "Watermark disabled",
+    ("panel", "Визитка на снимке"): "Signature on screenshot",
     ("pin", "Восстановить"): "Restore",
 }
 

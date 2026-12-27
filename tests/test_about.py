@@ -65,7 +65,7 @@ def test_link_points_to_site_and_opens_browser(app, monkeypatch):
 
 
 def test_license_line_and_link(app, monkeypatch):
-    """Бэклог : строка лицензии в карточке, ссылка — на текст LICENSE."""
+    """Строка лицензии в карточке, ссылка — на текст LICENSE."""
     opened = _FakeDesktop()
     monkeypatch.setattr(about, "QDesktopServices", opened)
     dlg = about.AboutDialog()

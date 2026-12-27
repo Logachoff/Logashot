@@ -1,4 +1,4 @@
-"""P1: окно первого запуска (фича v0.2) — содержимое по моку v2.12
+"""P1: окно первого запуска — три шага
 и флаг одноразового показа (тот же, что у тоста 18.10 — тост заменён).
 """
 
@@ -35,10 +35,10 @@ def test_window_contains_all_items(qapp):
     assert subtitle() in texts
     rows = items()
     for _, text in rows:
-        assert text in texts  # все 4 пункта — дословно из мока
+        assert text in texts
     buttons = [b.text() for b in win.findChildren(QPushButton)]
     assert button_text() in buttons
-    assert len(rows) == 4
+    assert len(rows) == 3
 
 
 def test_first_run_shown_once(tmp_path, monkeypatch):

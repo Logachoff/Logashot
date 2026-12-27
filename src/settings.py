@@ -198,7 +198,7 @@ def mark_pin_hint_shown():
 
 
 # Язык интерфейса (список доработок, v0.5.0): «как в системе» по умолчанию.
-# Значения совпадают с i18n.CHOICES; битое значение трактуем как system.
+# Битое значение трактуем как system.
 LANGUAGE_SYSTEM = "system"
 LANGUAGES = (LANGUAGE_SYSTEM, "ru", "en")
 

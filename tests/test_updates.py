@@ -253,7 +253,7 @@ def test_about_renders_result_states(app, current, monkeypatch, fixed_now,
 def test_actual_state_shows_server_version(app, current, monkeypatch, fixed_now):
     """: «актуальная версия» показывает, какую версию реально отдал сервер.
 
-    Факт без данных владелец считает обманом: видно и в карточке, и в тосте.
+    Проверяем результат в карточке и в уведомлении.
     """
     _mock_fetch(monkeypatch, lambda done: done({"tag_name": "v0.3.2"}, None))
     dlg = about.AboutDialog()

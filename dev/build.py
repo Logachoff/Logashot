@@ -201,7 +201,7 @@ def _smoke(exe):
     log = Path(os.environ.get("TEMP", ".")) / "LogaShot_startup.log"
     if log.exists():
         log.unlink()
-    proc = subprocess.Popen([str(exe)], cwd=DIST)
+    proc = subprocess.Popen([str(exe), "--background"], cwd=DIST)
     time.sleep(4.0)
     proc.terminate()
     try:

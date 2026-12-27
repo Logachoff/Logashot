@@ -15,7 +15,7 @@ body:
     attributes:
       label: Версия LogaShot
       description: Посмотреть можно в разделе «О программе».
-      placeholder: Например, 0.5.2
+      placeholder: Например, 0.10.0
     validations:
       required: true
 

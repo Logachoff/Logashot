@@ -23,7 +23,6 @@ from PySide6.QtCore import QCoreApplication, QLocale, QTranslator
 LANG_SYSTEM = "system"  # «как в системе» — дефолт
 LANG_RU = "ru"
 LANG_EN = "en"
-CHOICES = (LANG_SYSTEM, LANG_RU, LANG_EN)
 FALLBACK = LANG_EN  # система не русская и не английская — английский
 QM_PREFIX = "logashot_"  # logashot_ru.qm / logashot_en.qm
 
@@ -82,11 +81,6 @@ def install(setting=None):
         app.installTranslator(translator)
         _translators.append(translator)  # без ссылки Qt соберёт объект
     return language
-
-
-def current_language():
-    """Язык, реально включённый сейчас (для тестов и отчёта)."""
-    return resolve(_stored_setting(), system_languages())
 
 
 def _stored_setting():

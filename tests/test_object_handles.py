@@ -232,7 +232,7 @@ def test_selection_chrome_paints_four_corners(ov):
 # --- Часть 3. : плавающая кнопка цвета ---
 
 def test_chip_shown_outside_bbox_and_hidden_on_deselect(ov):
-    _place(ov, "frame")
+    _place(ov, "frame", (40, 60), (200, 160))  # 40 px плашка + 10 px зазор
     chip = ov._color_chip
     assert not chip.isHidden()
     x, y, w, _h = ov._objects[0]["rect"]
@@ -292,7 +292,7 @@ def test_chip_works_in_pin_window(app):
     try:
         win._set_tool("frame")
         # в пин-окне драги идут в координатах виджета — переводим из кадра
-        start, end = win._to_view((40, 40)), win._to_view((200, 160))
+        start, end = win._to_view((40, 60)), win._to_view((200, 160))
         assert win._press_inside(start)
         win._obj_drag_move(end)
         win._obj_drag_release(win._drag_mode, end)

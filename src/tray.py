@@ -2,17 +2,75 @@
 
 import sys
 
-from PySide6.QtCore import QCoreApplication, QUrl
-from PySide6.QtGui import QDesktopServices, QIcon
+from PySide6.QtCore import QCoreApplication, Qt, QTimer, QUrl
+from PySide6.QtGui import QColor, QDesktopServices, QIcon, QPainter
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
 import about
 import autostart
 import hotkey
+import icons
 import panel
 import settings
+import theme
 import toast as toast_mod
 import updates
+
+
+class _TrayMenu(QMenu):
+    """Расположение и ввод остаются у QMenu. Оформление только для трея."""
+
+    def __init__(self):
+        super().__init__()
+        self.setWindowFlag(Qt.WindowType.FramelessWindowHint)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setMinimumWidth(224)
+        self.setStyleSheet(
+            f"QMenu {{background:{theme.NAVY};padding:6px;border-radius:12px;"
+            f" color:{theme.BG};font-size:13px}}"
+            "QMenu::item {padding:0 12px 0 38px;min-height:32px;height:32px}"
+            "QMenu::separator {height:10px}")
+        self._dismissing = False
+        self.aboutToHide.connect(self._dismiss)
+
+    def _dismiss(self):
+        self._dismissing = True
+        QTimer.singleShot(0, self, self._dismissed)
+
+    def _dismissed(self):
+        self._dismissing = False
+
+    def after_close(self, callback):
+        if self._dismissing or self.isVisible():
+            QTimer.singleShot(50, self, callback)
+        else:
+            callback()
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(theme.NAVY))
+        p.drawRoundedRect(self.rect(), 12, 12)
+        for action in self.actions():
+            rect = self.actionGeometry(action)
+            if not rect.isValid():
+                continue
+            y = rect.center().y()
+            if action.isSeparator():
+                p.fillRect(14, y, self.width()-28, 1, QColor(theme.MUTED))
+                continue
+            if action == self.activeAction():
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor(theme.INK))
+                p.drawRoundedRect(rect, 7, 7)
+                p.setBrush(QColor(theme.ACCENT))
+                p.drawRoundedRect(rect.left(), y-8, 3, 17, 1.5, 1.5)
+            action.icon().paint(p, rect.left()+10, y-8, 17, 17)
+            p.setPen(QColor(theme.BG))
+            p.drawText(rect.adjusted(37, 0, -6, 0), Qt.AlignmentFlag.AlignVCenter,
+                       action.text())
+        p.end()
 
 
 class TrayIcon(QSystemTrayIcon):
@@ -35,13 +93,13 @@ class TrayIcon(QSystemTrayIcon):
         self._on_capture = on_capture
         self.activated.connect(self._handle_activation)
 
-        menu = QMenu()
+        menu = _TrayMenu()
         capture_action = menu.addAction(
             QCoreApplication.translate("tray", "Снять скриншот"))
-        capture_action.triggered.connect(on_capture)
+        capture_action.triggered.connect(lambda: menu.after_close(on_capture))
         save_all_action = menu.addAction(
             QCoreApplication.translate("tray", "Сохранить все экраны"))
-        save_all_action.triggered.connect(on_save_all or on_capture)
+        save_all_action.triggered.connect(lambda: menu.after_close(on_save_all or on_capture))
         check_action = menu.addAction(
             QCoreApplication.translate("tray", "Проверить обновления"))
         check_action.triggered.connect(on_check_updates or self.check_updates)
@@ -55,6 +113,10 @@ class TrayIcon(QSystemTrayIcon):
         quit_action = menu.addAction(
             QCoreApplication.translate("tray", "Выход"))
         quit_action.triggered.connect(on_quit)
+        for action, name in ((capture_action, "capture"), (save_all_action, "screens"),
+                             (check_action, "updates"), (settings_action, "settings"),
+                             (about_action, "about"), (quit_action, "quit")):
+            action.setIcon(QIcon(icons.pixmap(name, theme.LINE, 17, 2.0)))
         self.setContextMenu(menu)
 
         self._checker = updates.UpdateChecker(self)

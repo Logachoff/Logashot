@@ -7,7 +7,7 @@ import sys
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QCoreApplication, Qt
+from PySide6.QtCore import QCoreApplication, Qt, QTimer
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
@@ -21,7 +21,7 @@ from about import show_about
 from firstrun import show_first_run
 from overlay import CaptureOverlay
 from pin import PinWindow
-from single_instance import SingleInstanceGuard
+from single_instance import CaptureRequests, SingleInstanceGuard
 from tray import TrayIcon, open_settings_window
 
 
@@ -73,7 +73,7 @@ def _load_tray_icon() -> QIcon | None:
 
 
 def _show_already_running_toast():
-    """Второй экземпляр: короткий тост и выход (без глобального хоткея)."""
+    """Совместимость со старой запущенной версией без события захвата."""
     app = QApplication(sys.argv)
     i18n.install()  # язык интерфейса — до любых окон (список доработок)
     icon = _load_tray_icon()
@@ -199,7 +199,14 @@ def _run_quiet_capture(overlay, notify, capture=None):
     return paths
 
 
-def _run_app():
+def _listen_for_capture(handle, callback):
+    notifier = CaptureRequests(handle)
+    notifier.requested.connect(callback, Qt.ConnectionType.QueuedConnection)
+    notifier.start()
+    return notifier
+
+
+def _run_app(capture=False, capture_event=None):
     t0 = time.perf_counter()
     app = QApplication(sys.argv)
     i18n.install()  # язык интерфейса — до создания любых окон (список доработок)
@@ -221,10 +228,27 @@ def _run_app():
     first_run_windows = []  # окно первого запуска — тоже держим ссылку
     prepared_pins = []  # окна, собранные во время fade оверлея (см. prepare_pin)
 
+    startup_toasts = []
+
+    def hide_intro():
+        visible = False
+        for win in first_run_windows + startup_toasts:
+            if win.isVisible():
+                win.hide()
+                visible = True
+        return visible
+
     def start_capture():
-        # повторный PrtScr при открытом оверлее — без эффекта (POLA);
-        # пин-окна при новом захвате не закрываются
+        if hide_intro():
+            # Даём DWM убрать карточку из кадра до запроса снимка.
+            QTimer.singleShot(60, start_capture)
+            return
         _start_capture(overlay, notify_quiet)
+
+    def manual_capture():
+        # Не перезаписываем даже захват, в который только что вернулись из пина.
+        if not overlay.isVisible():
+            start_capture()
 
     def _forget_pin(win):
         if win in pin_windows:
@@ -288,6 +312,9 @@ def _run_app():
 
     def save_all_screens():
         # та же механика, что хоткей Shift+PrtScr: без оверлея и панели
+        if hide_intro():
+            QTimer.singleShot(60, save_all_screens)
+            return
         _run_quiet_capture(overlay, notify_quiet)
 
     hotkey.quiet.connect(save_all_screens, Qt.ConnectionType.QueuedConnection)
@@ -296,31 +323,50 @@ def _run_app():
                     on_about=show_about, on_save_all=save_all_screens)
     tray.show()
 
-    # Окно первого запуска: один раз, после появления трея; заменяет
-    # тост первого запуска 18.10 (единый флаг, решение 24.10). Трей и
-    # хоткей не блокирует — обычный топ-левел поверх остальных окон.
-    first_run = show_first_run()
-    if first_run is not None:
-        first_run_windows.append(first_run)
-    # На остальных стартах — тост у трея «LogaShot запущен» с актуальным
-    # сочетанием ; ссылку держим, иначе Qt закроет окно сборщиком мусора
-    startup_toasts = []
-    startup_toast = _announce_startup(first_run, tray.geometry())
-    if startup_toast is not None:
-        startup_toasts.append(startup_toast)
+    def welcome():
+        first_run = show_first_run(_load_tray_icon() or icon)
+        if first_run is not None:
+            first_run_windows.append(first_run)
+        return first_run
 
+    if capture:
+        # Первый ручной запуск сразу выполняет запрос. Подсказка появляется
+        # один раз после выхода из захвата, не попадая на скриншот.
+        if not settings.first_run_done():
+            def after_first():
+                overlay.cancelled.disconnect(after_first)
+                overlay.pinned.disconnect(after_first)
+                welcome()
+
+            overlay.cancelled.connect(after_first)
+            overlay.pinned.connect(after_first)
+        QTimer.singleShot(0, manual_capture)
+    else:
+        startup_toast = _announce_startup(welcome(), tray.geometry())
+        if startup_toast is not None:
+            startup_toasts.append(startup_toast)
+            startup_toast.destroyed.connect(startup_toasts.clear)
+
+    notifier = (_listen_for_capture(capture_event, manual_capture)
+                if capture_event is not None else None)
     tray_ok, reason = _tray_status(tray)
     _log_startup(time.perf_counter() - t0, tray_ok, reason)
-    return app.exec()
+    try:
+        return app.exec()
+    finally:
+        if notifier is not None:
+            notifier.stop()
 
 
 def main():
     _set_dpi_awareness()  # до создания QApplication
+    capture = autostart.wants_capture(sys.argv[1:])
     with SingleInstanceGuard() as guard:
         if guard.is_another_running:
-            _show_already_running_toast()
+            if capture and not guard.request_capture():
+                _show_already_running_toast()
             return 0
-        return _run_app()
+        return _run_app(capture, guard.capture_event)
 
 
 if __name__ == "__main__":

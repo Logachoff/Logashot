@@ -122,7 +122,7 @@ def test_exe_command_points_to_running_exe(monkeypatch):
     """Путь — фактический, без хардкода: сборка = сам exe, исходники = python."""
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     exe = Path(sys.executable).resolve()
-    assert autostart.exe_command() == f'"{exe}"'
+    assert autostart.exe_command() == f'"{exe}" --background'
 
 
 def test_exe_command_in_sources_quotes_entry_point(monkeypatch):
@@ -130,5 +130,5 @@ def test_exe_command_in_sources_quotes_entry_point(monkeypatch):
     monkeypatch.delattr(sys, "frozen", raising=False)
     command_str = autostart.exe_command()
     entry = Path(autostart.__file__).resolve().parent / "main.py"
-    assert command_str.endswith(f'"{entry}"')
+    assert command_str.endswith(f'"{entry}" --background')
     assert command_str.startswith('"')

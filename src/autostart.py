@@ -28,7 +28,7 @@ VALUE_NAME = "LogaShot"
 CREATED, UPDATED, REMOVED, UNCHANGED = "created", "updated", "removed", "unchanged"
 
 
-def exe_command():
+def _executable():
     """Командная строка автозапуска: исполняемый файл в кавычках.
 
     В сборке — путь к LogaShot.exe; при запуске из исходников — pythonw плюс
@@ -43,6 +43,25 @@ def exe_command():
         interpreter = exe
     entry = Path(__file__).resolve().parent / "main.py"
     return f'"{interpreter}" "{entry}"'
+
+
+def exe_command():
+    """Фоновый запуск отличаем от ручного, даже если LogaShot уже работает."""
+    return _executable() + " --background"
+
+
+def wants_capture(args):
+    if "--background" in args or "--setup" in args:
+        return False
+    if "--capture" in args:
+        return True
+    # При первом входе после обновления Run от 0.9.0 ещё без параметров.
+    # Ярлыки новой установки явно передают --capture. Для старых ярлыков
+    # учитываем STARTF_TITLEISLINKNAME. Затем sync обновит запись Run.
+    if current_value() == _executable():
+        import win32process
+        return bool(win32process.GetStartupInfo().dwFlags & 0x800)
+    return True
 
 
 def current_value():

@@ -71,14 +71,11 @@ class _PinBubble(QLabel):
     работе; скрывается по клику в любом месте или через 8 с. Показывается
     один раз за жизнь приложения (флаг в QSettings)."""
 
-    _TEXT = ("Пин — оставить скрин <b>поверх окон</b>: переписывай "
-             "из 1С в Excel, не переключаясь")  # эталон строки (см. _text)
-
     @staticmethod
     def _text():
         """Текст подсказки: переводим в момент показа, не на импорте."""
         return QCoreApplication.translate(
-            "overlay", "Пин — оставить скрин <b>поверх окон</b>: переписывай "
+            "overlay", "Пин — оставить скрин <b>поверх окон</b>: переписывайте "
                        "из 1С в Excel, не переключаясь")
     _AUTO_HIDE_MS = 8000
 
@@ -195,6 +192,7 @@ class CaptureOverlay(AnnotationCanvas):
         self._clear_ocr_hold()  # прошлый захват: рамку сканирования не тянем
         self._set_tool(None)
         self._scale_percent = 100  # каждый новый захват — исходный масштаб
+        self._sync_scale()
         self._forget_saved()  # и файла прошлого захвата у нас больше нет
         self._mosaicked = None
         self._blur_dirty = True
@@ -351,8 +349,8 @@ class CaptureOverlay(AnnotationCanvas):
         self._restored_from_pin = True
         self._set_tool(None)
         # синхронизируем кнопки с состоянием, которое могло меняться в окне
-        self._panel.button("resize").set_badge(f"{self._scale_percent}%")
-        self._panel.button("color").set_fill_color(self._ann_color)
+        self._sync_scale()
+        self._sync_color()
         self.setWindowOpacity(0.0)
         self.show()
         self.raise_()
@@ -750,8 +748,8 @@ class CaptureOverlay(AnnotationCanvas):
                              HANDLE_HALF * 2, HANDLE_HALF * 2)
 
     def _paint_size_badge(self, painter):
-        x, y, w, h = self._selection
-        text = f"{w} × {h}"
+        x, y, _, h = self._selection
+        text = self._size_badge_text()
         metrics = painter.fontMetrics()
         pad = 6
         bw = metrics.horizontalAdvance(text) + pad * 2

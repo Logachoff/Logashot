@@ -202,12 +202,12 @@ def test_settings_window_rejects_duplicates(app, portable, monkeypatch):
         # тихое сочетание не может занять основное (и наоборот)
         win._on_quiet_hotkey("print screen")
         assert s.quiet_hotkey() == "shift+print screen"
-        assert messages == ["Занято захватом — выбери другое сочетание"]
+        assert messages == ["Занято захватом — выберите другое сочетание"]
         assert win._quiet_btn.text() == "Shift+PrtScr"  # подпись вернулась
 
         win._on_capture_hotkey("shift+print screen")
         assert s.capture_hotkey() == "print screen"
-        assert messages[-1] == "Занято тихим скриншотом — выбери другое"
+        assert messages[-1] == "Занято тихим скриншотом — выберите другое"
         assert listener.reloads == 0  # отказ не пересоздаёт хуки
 
         # свободное сочетание применяется и пересоздаёт хуки
