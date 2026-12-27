@@ -1,5 +1,7 @@
 # LogaShot — скриншоты для Windows
 
+[![Скачивания LogaShot за все версии](https://img.shields.io/github/downloads/Logachoff/Logashot/total)](https://github.com/Logachoff/Logashot/releases)
+
 **«Куда нажать?» Ответьте одним скриншотом.** Обведите нужное место, поставьте номера шагов и покажите стрелкой, что делать дальше. Нажмите `Ctrl+C` и вставьте готовую инструкцию в чат.
 
 **[Скачать для Windows · EXE, 22,4 МБ](https://github.com/Logachoff/Logashot/releases/download/v0.10.0/LogaShot_0.10.0_setup.exe)**　·　**[Скачать без установки · ZIP, 29,5 МБ](https://github.com/Logachoff/Logashot/releases/download/v0.10.0/LogaShot_0.10.0_portable.zip)**
